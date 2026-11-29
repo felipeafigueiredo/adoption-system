@@ -20,9 +20,11 @@ import (
 
 	"adocao/internal/auth"
 	"adocao/internal/domain"
+	"adocao/internal/events"
 	"adocao/internal/middleware"
 	"adocao/internal/repository"
 	"adocao/internal/service"
+	"adocao/internal/triagem"
 )
 
 var segredo = []byte("segredo-de-teste-com-mais-de-32-bytes!!")
@@ -39,19 +41,34 @@ type cenario struct {
 	svc    *service.AuthService
 }
 
-func novoCenario(t *testing.T) cenario {
+// indicadoresFixos é um repositório falso: devolve sempre os mesmos números.
+type indicadoresFixos struct{}
+
+func (indicadoresFixos) Calcular(context.Context) (domain.Indicadores, error) {
+	return domain.Indicadores{Adocoes: 3, Devolucoes: 1, TaxaDevolucao: 1.0 / 3}, nil
+}
+
+func novoCenario(t *testing.T) cenario { return novoCenarioCom(t, true) }
+
+func novoCenarioCom(t *testing.T, featureIndicadores bool) cenario {
 	t.Helper()
 	repo := repository.NovoUsuarioMemoria()
 	tokens := auth.NovoTokens(segredo, time.Hour)
 	svc := service.NovoAuthService(repo, tokens)
 	require.NoError(t, svc.GarantirAdmin(context.Background(), "admin@abrigo.com", "senha-admin-123"))
 
+	animais := repository.NovoAnimalMemoria()
+	adocoes := repository.NovoAdocaoMemoria(animais)
 	r := NovoRouter(Dependencias{
-		Auth:        svc,
-		Animais:     service.NovoAnimalService(repository.NovoAnimalMemoria(), "Rua do Abrigo, 100"),
-		Tokens:      tokens,
-		LimiteLogin: middleware.NovoLimiteTentativas(5, time.Minute),
-		OrigemFront: "http://localhost:3000",
+		Auth:               svc,
+		Animais:            service.NovoAnimalService(animais, "Rua do Abrigo, 100"),
+		Adotantes:          service.NovoAdotanteService(adocoes),
+		Adocao:             service.NovoAdocaoService(adocoes, animais, triagem.Padrao(), events.NovoPublicador()),
+		Indicadores:        service.NovoIndicadoresService(indicadoresFixos{}),
+		FeatureIndicadores: featureIndicadores,
+		Tokens:             tokens,
+		LimiteLogin:        middleware.NovoLimiteTentativas(5, time.Minute),
+		OrigemFront:        "http://localhost:3000",
 	})
 	return cenario{router: r, repo: repo, svc: svc}
 }

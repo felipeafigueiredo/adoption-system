@@ -33,7 +33,30 @@ Formatos: datas sem hora como `"2024-03-01"`; data e hora como `"2026-11-29T14:3
 | GET | `/animais/:id/procedimentos` | equipe | Vacinas, castrações e tratamentos | 200, 404 |
 | POST | `/animais/:id/procedimentos` | equipe | Registra procedimento; `castracao` marca o animal como castrado | 201, 400, 404 |
 
-*(Adotantes, pedidos, adoções, devoluções e indicadores entram na semana 3.)*
+### Adotantes, pedidos, adoções e devoluções
+
+| Método | Rota | Acesso | O que faz | Respostas |
+|---|---|---|---|---|
+| GET | `/adotantes/eu` | adotante | O próprio cadastro (404 se ainda não preencheu) | 200, 404 |
+| PUT | `/adotantes/eu` | adotante | Cria ou atualiza o próprio cadastro. A triagem volta para `pendente` | 200, 400, 409 |
+| GET | `/adotantes?triagem=` | equipe | Lista adotantes, com filtro opcional pela triagem | 200, 400 |
+| PATCH | `/adotantes/:id/triagem` | equipe | `pendente`, `aprovado` ou `reprovado` | 200, 400, 404 |
+| POST | `/pedidos` | adotante | Pede um animal disponível; ele fica `reservado` | 201, 400, 404, 409, 422 |
+| GET | `/pedidos?status=` | logado | Equipe vê todos; adotante, só os seus | 200, 400 |
+| GET | `/pedidos/:id/triagem` | equipe | Resultado das regras de triagem, com os motivos | 200, 404 |
+| POST | `/pedidos/:id/aprovar` | equipe | Cria a adoção, encerra a entrada e marca o animal `adotado` | 200, 404, 409, 422 |
+| POST | `/pedidos/:id/recusar` | equipe | Recusa com `motivo`; o animal volta a `disponivel` | 200, 400, 404, 409 |
+| GET | `/adocoes` | logado | Equipe vê todas; adotante, só as suas. Cada uma traz a `devolucao`, se houver | 200 |
+| POST | `/adocoes/:id/devolucao` | equipe | Registra a devolução e a nova entrada (origem `devolucao`) | 201, 400, 404, 409 |
+| GET | `/indicadores` | admin | Os quatro indicadores. Só existe com `FEATURE_INDICADORES=true` | 200, 401, 403, 404 |
+
+**Regras da triagem** (todas precisam passar para aprovar um pedido):
+1. A triagem do adotante está `aprovado` (RN06).
+2. O cadastro tem telefone e cidade.
+3. Cão adulto não vai para apartamento (filhotes e gatos podem).
+4. Quem já devolveu 2 animais não adota de novo sem conversa com a equipe.
+
+O `GET /health` informa as funcionalidades ligadas: `{"status":"ok","recursos":{"indicadores":true}}`.
 
 ### Valores aceitos
 
@@ -47,6 +70,11 @@ Formatos: datas sem hora como `"2024-03-01"`; data e hora como `"2026-11-29T14:3
 | `condicao_saude` | `saudavel`, `ferido`, `doente`, `gestante`, `outro` (**obrigatório**) |
 | desfecho `tipo` | `transferencia`, `obito`, `devolucao_ao_tutor` (`adocao` só pela aprovação de pedido) |
 | procedimento `tipo` | `vacina`, `castracao`, `tratamento` |
+| `tipo_moradia` | `casa`, `apartamento` |
+| `status_triagem` | `pendente`, `aprovado`, `reprovado` |
+| pedido `status` | `em_analise`, `aprovado`, `recusado` |
+| devolução `motivo` | `comportamento`, `saude`, `incompatibilidade`, `mudanca`, `outro` (com `outro`, o `detalhe` é obrigatório) |
+| `cpf` | 11 dígitos com dígitos verificadores válidos; pontos e traço são aceitos e removidos |
 
 ## Exemplos com curl
 
@@ -114,6 +142,53 @@ curl -i -X POST $B/entradas/1/desfecho \
 curl -i -X POST $B/animais/1/entradas \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"origem":"entrega_tutor","condicao_saude":"doente"}'     # 201
+
+# ---------- Adoção ----------
+ANA=$(curl -s -X POST $B/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"ana@teste.com","senha":"senha-segura"}' | sed -E 's/.*"token":"([^"]+)".*/\1/')
+
+# Adotante preenche o cadastro (a triagem começa pendente)
+curl -i -X PUT $B/adotantes/eu \
+  -H "Authorization: Bearer $ANA" -H 'Content-Type: application/json' \
+  -d '{"nome":"Ana Souza","cpf":"529.982.247-25","telefone":"84999990000","cidade":"Natal","tipo_moradia":"casa"}'  # 200
+
+# Equipe aprova a triagem
+curl -i -X PATCH $B/adotantes/1/triagem \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"status":"aprovado"}'    # 200
+
+# Adotante pede o animal 2
+curl -i -X POST $B/pedidos \
+  -H "Authorization: Bearer $ANA" -H 'Content-Type: application/json' -d '{"animal_id":2}'          # 201
+
+# Equipe confere a triagem e aprova (ou recusa com motivo)
+curl -s $B/pedidos/1/triagem -H "Authorization: Bearer $TOKEN"     # {"aprovado":true,"motivos":[]}
+curl -i -X POST $B/pedidos/1/aprovar -H "Authorization: Bearer $TOKEN"                               # 200
+curl -i -X POST $B/pedidos/1/recusar -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"motivo":"sem quintal"}'                                  # 409: já aprovado
+
+# Adotante vê as próprias adoções
+curl -s $B/adocoes -H "Authorization: Bearer $ANA"
+
+# Devolução: gera nova entrada; o animal volta a disponível (ou em tratamento, se voltou doente)
+curl -i -X POST $B/adocoes/1/devolucao \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"motivo":"incompatibilidade","detalhe":"alergia na família","condicao_saude":"saudavel"}'     # 201
+
+# Indicadores (admin)
+curl -s $B/indicadores -H "Authorization: Bearer $TOKEN"
+```
+
+Exemplo de resposta dos indicadores (taxas de 0 a 1):
+
+```json
+{
+  "entradas_encerradas": 2, "adocoes": 1, "taxa_adocao": 0.5, "tempo_medio_adocao_dias": 12.4,
+  "devolucoes": 1, "taxa_devolucao": 1,
+  "reentrada_por_especie": [
+    {"especie": "cao",  "entradas": 1, "reentradas": 0, "taxa": 0},
+    {"especie": "gato", "entradas": 2, "reentradas": 1, "taxa": 0.5}
+  ]
+}
 ```
 
 ## Códigos de erro usados
@@ -123,8 +198,8 @@ curl -i -X POST $B/animais/1/entradas \
 | 400 | JSON inválido, campo obrigatório ausente, valor fora da lista, data em formato errado ou no futuro, CEP sem 8 dígitos, id não numérico na URL |
 | 401 | Sem token, token inválido/expirado, conta desativada, credenciais erradas |
 | 403 | Logado, mas o papel não tem permissão |
-| 404 | Registro não existe (ou não está visível para quem pediu) |
-| 409 | Conflito com o estado atual: e-mail já cadastrado, transição de status proibida, entrada já tem desfecho, animal já está no abrigo, status mudou no meio da operação |
-| 422 | Regra de negócio: endereço do abrigo como local encontrado, desfecho `adocao` ou origem `devolucao` fora do fluxo próprio |
+| 404 | Registro não existe (ou não está visível para quem pediu); `/indicadores` com a feature flag desligada |
+| 409 | Conflito com o estado atual: e-mail ou CPF já cadastrado, transição de status proibida, entrada já tem desfecho, animal já está no abrigo, animal não disponível para pedido, já há pedido em análise, pedido já decidido, adoção já devolvida, status mudou no meio da operação |
+| 422 | Regra de negócio: endereço do abrigo como local encontrado, desfecho `adocao` ou origem `devolucao` fora do fluxo próprio, pedido sem cadastro de adotante ou com triagem reprovada, triagem que não aprovou o pedido |
 | 429 | 5 logins errados do mesmo IP em 1 minuto |
 | 503 | Banco fora do ar (só no `/health`) |

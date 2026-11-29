@@ -4,12 +4,13 @@
 >
 > **Como ler.** Siga a ordem das seções na primeira leitura. Depois use o índice para revisar um assunto específico. Cada conceito tem três partes: **o que é**, **por que importa** e **onde aparece no projeto**.
 >
-> **Estado atual do projeto:** semanas 1 e 2 concluídas.
+> **Estado atual do projeto:** semanas 1, 2 e 3 concluídas. A API está completa.
 > - Semana 1: Docker Compose com Postgres e API, esquema do banco, cadastro, login com JWT, permissões por papel, limite de tentativas de login, CI.
 > - Semana 2: animais, entradas e reentradas, desfechos, procedimentos de saúde, máquina de estados do status (feita com TDD), catálogo público.
-> - Testes de unidade, do router e de integração; cobertura total de 91%.
+> - Semana 3: cadastro de adotante, triagem (Strategy, com TDD), pedidos, aprovação e recusa, devolução (Façade e Observer), indicadores com feature flag.
+> - Testes de unidade, do router e de integração; cobertura total de 90%.
 >
-> Próximo: semana 3 (adotantes, triagem, pedidos, adoção, devolução, indicadores).
+> Próximo: semana 4 (front em React, testes Cypress, dados de demonstração, `docs/padroes.md`, ensaio da demo).
 >
 > **Premissa:** é um trabalho de graduação, demonstrado em sala. Precisa atender a toda a especificação e aos critérios do professor, ser funcional e simples. Não é um sistema de produção. A exceção é a segurança, que faz o básico bem feito.
 > Este documento é atualizado a cada etapa. O [Diário do projeto](#10-diário-do-projeto) mostra o que mudou e quando.
@@ -282,10 +283,33 @@ Mesmo sendo um trabalho de aula, a segurança não foi enxugada (decisão [D09](
 | CORS liberado só para o front | Outro site usar a API pelo navegador da vítima |
 | `senha_hash` nunca sai nas respostas | Vazamento do hash pela própria API |
 | Consultas SQL com parâmetros | SQL injection (veja abaixo) |
+| Regra de dono no service | Adotante ler pedidos e adoções de outro adotante |
+| DTO sem campos protegidos (`status_triagem`) | Atribuição em massa: o adotante se autoaprovar na triagem |
+| CPF validado e único | Cadastros falsos ou duplicados |
 
 #### Ataque de tempo (timing attack) no login
 - **O problema:** conferir uma senha com bcrypt leva cerca de 0,25 s. Se o e-mail não existe e a API responde na hora, sem rodar o bcrypt, um atacante mede o tempo e descobre quais e-mails têm conta: resposta lenta quer dizer que o e-mail existe.
 - **A solução no projeto:** quando o e-mail não existe, a API roda o bcrypt mesmo assim, contra um hash falso. As duas respostas levam o mesmo tempo. Veja `Login` em [api/internal/service/auth.go](api/internal/service/auth.go).
+
+#### Regra de dono na prática (semana 3)
+- `GET /pedidos` e `GET /adocoes` aceitam qualquer usuário logado. O **middleware** só garante que há login.
+- O **service** decide o que cada um vê: se não é da equipe, ele descobre qual cadastro de adotante pertence ao usuário do token e filtra por ele. O id do adotante **nunca** vem da URL ou do JSON, sempre do token.
+  ```go
+  if !ehEquipe {
+      id, err := s.adotanteDoUsuario(ctx, usuarioID)   // usuarioID veio do token
+      ...
+      f.AdotanteID = id                                 // só os pedidos dele
+  }
+  ```
+- O teste `TestAdocao_RegraDeDono` cria duas adotantes e confere que uma não vê os pedidos da outra.
+
+#### Atribuição em massa (*mass assignment*)
+- **O ataque:** o cliente manda no JSON um campo que ele não deveria poder escolher. Exemplo: o adotante envia `"status_triagem": "aprovado"` junto com o próprio cadastro.
+- **Como o projeto evita (duas barreiras):**
+  1. O formato do pedido (`adotanteRequest`) simplesmente **não tem** o campo `status_triagem`. O Gin ignora campos desconhecidos.
+  2. O service monta o adotante campo a campo e coloca `pendente` sempre, qualquer que seja a entrada.
+- **Como foi testado:** o teste "adotante não se autoaprova mandando status_triagem" e a verificação com `curl` (diário da semana 3) mandaram o campo, e a resposta veio com `pendente`.
+- **Lição:** nunca leia o JSON direto para a struct do banco. Use um formato de pedido (DTO) só com o que o cliente pode mudar.
 
 #### Proxies confiáveis e o IP do cliente
 - O limite de tentativas conta falhas **por IP**. Só que existe um cabeçalho HTTP, `X-Forwarded-For`, que os proxies usam para dizer "o cliente original era este IP".
@@ -309,7 +333,7 @@ O ponto de partida dos slides: **a única certeza no desenvolvimento de software
 | **S** Responsabilidade única | Um motivo para mudar | `Xadrez.main` fazia tudo | Handler, service e repository separados |
 | **O** Aberto/Fechado | Estender sem editar | Movimento novo sem mexer em `MovTorre` | Regra de triagem nova sem mexer no avaliador |
 | **L** Liskov | Subtipo funciona onde o tipo é esperado | O pinguim que não voa quebra o laço | Repositório em memória substitui o Postgres nos testes |
-| **I** Segregação de interface | Interfaces pequenas | `MovimentoStrategy` tem um método | `RegraTriagem` tem um método |
+| **I** Segregação de interface | Interfaces pequenas | `MovimentoStrategy` tem um método | `triagem.Regra` e `events.Assinante` têm um método cada |
 | **D** Inversão de dependência | Quem monta o sistema escolhe o concreto | `Tabuleiro(FabricaDePecas)` | `main.go` cria as implementações e injeta |
 
 **Frase para lembrar:** *"Padrão é meio, não meta."* Usar padrão sem um problema real só aumenta a complexidade.
@@ -381,6 +405,123 @@ novo, err := a.Status.IrPara(domain.StatusForaDoAbrigo)   // reservado → fora:
 
 *(Quando cada padrão for implementado, esta seção vai ganhar o trecho de código real e a explicação linha a linha.)*
 
+#### Strategy na prática: a triagem (semana 3)
+
+Arquivo: [api/internal/triagem/triagem.go](api/internal/triagem/triagem.go).
+
+**O problema.** Para aprovar uma adoção, o abrigo confere várias coisas sobre o adotante e o animal. Essas regras mudam com o tempo: hoje são quatro, amanhã o abrigo pode querer "gato só para quem não tem cachorro". Sem padrão, tudo viraria um `if` gigante dentro do `Aprovar`:
+
+```go
+// ANTES (o que NÃO foi feito): cada regra nova mexe nesta função
+func aprovar(ad Adotante, an Animal, devolucoes int) []string {
+    var motivos []string
+    if ad.StatusTriagem != "aprovado" { motivos = append(motivos, "triagem não aprovada") }
+    if ad.Telefone == "" || ad.Cidade == "" { motivos = append(motivos, "cadastro incompleto") }
+    if ad.TipoMoradia == "apartamento" && an.Especie == "cao" && !an.Filhote { motivos = append(motivos, "...") }
+    if devolucoes >= 2 { motivos = append(motivos, "...") }
+    // regra nova? mais um if aqui, e o teste desta função inteira de novo
+    return motivos
+}
+```
+
+**A solução.** Cada regra vira um tipo separado com o mesmo método (a "estratégia"):
+
+```go
+type Regra interface {
+    Avaliar(c Caso) error          // nil = passou; erro = o motivo da recusa
+}
+
+type MoradiaCompativel struct{}
+func (MoradiaCompativel) Avaliar(c Caso) error {
+    if c.Adotante.TipoMoradia == domain.MoradiaApartamento &&
+       c.Animal.Especie == domain.EspecieCao && !c.Animal.Filhote {
+        return fmt.Errorf("cão adulto não é indicado para apartamento")
+    }
+    return nil
+}
+```
+
+O `Avaliador` só guarda uma lista e roda todas:
+
+```go
+func Padrao() *Avaliador {
+    return NovoAvaliador(TriagemAprovada{}, CadastroCompleto{}, MoradiaCompativel{}, LimiteDevolucoes{Maximo: 2})
+}
+```
+
+**Comparação com o slide do xadrez:** a `Peca` tinha uma lista de `MovimentoStrategy`, e a Rainha era "movimento da Torre + movimento do Bispo". Aqui, a política do abrigo é "lista de regras". Mudar a política é trocar a lista em `Padrao()`; o `Avaliador` e o `AdocaoService` não mudam.
+
+**Princípios que aparecem:**
+- **Aberto/Fechado:** o teste `TestAvaliador_AceitaRegraNovaSemMudarCodigo` cria uma regra nova *dentro do teste* e o avaliador a usa sem nenhuma mudança.
+- **Responsabilidade única:** cada regra tem um motivo para mudar e um teste próprio.
+- **Composição em vez de herança:** o avaliador *tem* regras; ninguém herda de ninguém.
+- **Segregação de interface:** `Regra` tem um método só.
+
+**Detalhe de projeto:** o avaliador roda **todas** as regras, não para na primeira que recusa. Assim a equipe vê todos os motivos de uma vez em `GET /pedidos/:id/triagem`.
+
+#### Observer na prática: os eventos da adoção (semana 3)
+
+Arquivo: [api/internal/events/events.go](api/internal/events/events.go).
+
+**O problema.** Quando uma adoção é aprovada, recusada ou devolvida, outras coisas precisam acontecer: registrar na auditoria e avisar o adotante. Se o `AdocaoService` chamasse cada uma diretamente, ele precisaria conhecer todas, e um aviso novo (por e-mail, por exemplo) exigiria mudar o service.
+
+**A solução.** O service só **publica** um evento. Quem tem interesse se **inscreve** antes:
+
+```go
+// main.go: a inscrição acontece uma vez, na montagem do sistema
+eventos := events.NovoPublicador()
+eventos.Registrar(events.LogAuditoria{Log: log.Default()})
+eventos.Registrar(events.NotificadorAdotante{Log: log.Default()})
+
+// AdocaoService.Aprovar: só publica, sem saber quem ouve
+s.publicar(events.AdocaoAprovada, adocao.AnimalID, adocao.AdotanteID, "")
+```
+
+No log da API aparece:
+```
+[auditoria] adocao_aprovada animal=2 adotante=1 em=2026-11-29T18:00:23Z
+[aviso ao adotante 1] Seu pedido foi aprovado! O animal 2 é seu.
+```
+
+**Decisões (D27):** o evento só é publicado **depois** que a transação deu certo; ninguém é avisado de uma adoção que foi desfeita. Os assinantes rodam na hora (síncronos) e só escrevem no log. O `NotificadorAdotante` não manda e-mail de verdade: para mostrar o padrão, isso basta.
+
+**Comparação com o slide:** o `ObservadorTabuleiro` era avisado a cada jogada sem o tabuleiro saber o que ele fazia com a informação. Aqui é igual.
+
+#### Façade na prática: o `AdocaoService` (semana 3)
+
+Arquivo: [api/internal/service/adocao.go](api/internal/service/adocao.go).
+
+**O problema.** Aprovar um pedido envolve: buscar o pedido, o adotante e o animal; contar devoluções anteriores; rodar a triagem; checar a máquina de estados; achar a entrada aberta; gravar a adoção, o desfecho e o status numa transação; publicar o evento. São 3 repositórios e 2 padrões no meio.
+
+**A solução.** O handler não vê nada disso. Ele chama uma função:
+
+```go
+a, err := h.adocao.Aprovar(c.Request.Context(), id)
+```
+
+A **Façade** é uma "fachada": uma porta simples para um conjunto complicado. O `AdocaoService` oferece `Solicitar`, `Aprovar`, `Recusar` e `Devolver` e esconde a coordenação de tudo o que está atrás.
+
+**Consequência boa:** a tela do front (semana 4) e os testes usam a mesma porta simples. **Consequência a vigiar:** uma fachada pode virar um "objeto deus" que faz tudo. Por isso o cadastro de adotante ficou num service separado (`AdotanteService`) e as regras de triagem ficaram fora (Strategy).
+
+#### Os padrões trabalhando juntos
+
+```
+                 handler.Aprovar
+                       │  (só conhece a Façade)
+                       ▼
+            ┌──────────────────────┐
+            │ AdocaoService.Aprovar │  Façade
+            └──────────────────────┘
+               │        │        │
+     Strategy  ▼        ▼ State  ▼  Repository (transação)
+      Avaliador     IrPara()    AprovarPedido()
+      (4 regras)   reservado→       │
+                    adotado         ▼ deu certo?
+                               Publicador.Notificar   Observer
+                                 ├─ LogAuditoria
+                                 └─ NotificadorAdotante
+```
+
 ### 5.5 Contêineres e Docker
 
 #### Máquina virtual × contêiner
@@ -431,6 +572,17 @@ novo, err := a.Status.IrPara(domain.StatusForaDoAbrigo)   // reservado → fora:
 
 #### Trunk-Based Development
 - Quase todo o desenvolvimento acontece direto no ramo principal (`main`), com commits pequenos. Ramos, quando existem, duram horas, não semanas.
+
+#### Feature flag na prática (semana 3)
+- A variável `FEATURE_INDICADORES` liga ou desliga o painel de indicadores.
+- Desligada, a rota `/api/indicadores` **nem é registrada** no router: qualquer chamada recebe 404, como se ela não existisse.
+  ```go
+  if d.FeatureIndicadores {
+      api.GET("/indicadores", autenticado, soAdmin, adocaoH.Indicadores)
+  }
+  ```
+- O `GET /api/health` conta ao front o que está ligado (`"recursos":{"indicadores":true}`). Na semana 4, o front usa isso para mostrar ou esconder o painel.
+- O teste `TestIndicadores_FeatureFlagDesligada` monta o router com a flag desligada e confere o 404.
 
 #### Deployment Contínuo (CD)
 - O passo seguinte: o que passa no CI vai direto para produção. Como este sistema não vai para produção, o projeto não implementa CD; basta saber explicar o conceito.
@@ -505,6 +657,23 @@ Em Go, "vermelho" muitas vezes é isso: o teste nem compila, porque o que ele us
 
 **O que o TDD trouxe aqui:** escrever os casos proibidos antes obrigou a pensar em perguntas como "um animal reservado pode ir para tratamento?". A resposta (não, porque há um pedido em aberto) virou regra antes de virar código.
 
+#### TDD de novo: a triagem e o fluxo de adoção (semana 3)
+
+**Triagem.** 🔴 Primeiro veio [triagem_test.go](api/internal/triagem/triagem_test.go): 10 casos para as regras isoladas e 4 testes para o avaliador. Resultado:
+```
+internal\triagem\triagem_test.go:26:10: undefined: Regra
+internal\triagem\triagem_test.go:27:17: undefined: Caso
+FAIL    adocao/internal/triagem [build failed]
+```
+🟢 Depois, [triagem.go](api/internal/triagem/triagem.go): todos os testes passaram.
+
+🟡 **Desta vez a refatoração aconteceu.** A mensagem da regra de devoluções dizia "limite: 1" quando a configuração era `Maximo: 2`. Era confuso, mas nenhum teste checava o texto. A mensagem foi reescrita ("a partir de 2, a adoção precisa de conversa com a equipe") e os testes continuaram verdes. Isso é refatorar: melhorar sem mudar o comportamento, com os testes garantindo que nada quebrou.
+
+**AdocaoService.** 🔴 Os 18 testes de [adocao_test.go](api/internal/service/adocao_test.go) foram escritos antes do service (`undefined: AdotanteService`). 🟢 O service passou em todos já na primeira execução. Escrever os testes antes obrigou a decidir, antes de programar, perguntas como "um adotante com triagem pendente pode *pedir*?" (pode; só a *aprovação* exige triagem aprovada, D24).
+
+#### Cobertura mostrando o que falta
+Depois de tudo verde, o relatório de cobertura (`go tool cover "-func=coverage.out"`) mostrou `RecusarPedido` do Postgres com **0%**. A recusa estava testada só com o repositório em memória. Como ela é uma transação real (pedido → recusado e animal → disponível), entrou o teste de integração `TestRecusarPostgres_DevolveAnimalEGuardaMotivo`. É para isso que a cobertura serve: não como nota, mas como mapa do que ninguém testou.
+
 #### Testes que acharam bugs (semana 2)
 
 Os testes de unidade do `AnimalService` falharam na primeira execução, e por bons motivos: acharam dois bugs reais no código, não no teste. Veja os erros E10 e E11. É o argumento mais forte a favor de testes: eles pegaram problemas que, sem eles, só apareceriam na demonstração ou nunca.
@@ -526,6 +695,15 @@ Alguns testes de integração da semana 2 só fazem sentido com o Postgres real:
 | `TestAnimalPostgres_DesfechoEmTransacao` | Se a mudança de status falha, o desfecho gravado logo antes é desfeito (rollback) |
 | `TestBanco_RecusaCEPInvalidoMesmoSemPassarPeloService` | O `CHECK` e o `NOT NULL` do banco barram dados ruins mesmo que o código esqueça de validar |
 | `TestFluxoDoAnimal` | A vida inteira de um animal pela API: chega ferido, é vacinado e castrado, recupera, é transferido, volta |
+
+Na semana 3 entraram mais quatro:
+
+| Teste | O que prova |
+|---|---|
+| `TestPedidoPostgres_IndiceUnicoBarraSegundoPedido` | Mesmo que alguém "destrave" o animal à mão no banco, o índice único parcial impede dois pedidos em análise (RN07) |
+| `TestAprovarPostgres_EmTransacao` | Se o desfecho falha no meio da aprovação, o pedido continua `em_analise` e nenhuma adoção é gravada |
+| `TestAdotantePostgres_SalvarAtualizaEProtegeCPF` | O `ON CONFLICT` atualiza em vez de duplicar, e o `UNIQUE` do CPF vira 409 |
+| `TestFluxoDeAdocao` | Entrada → pedido → aprovação → devolução → reentrada, e os quatro indicadores calculados pelo SQL com valores conferidos à mão |
 
 O repositório em memória não consegue provar nada disso, porque não tem transações nem restrições. É por isso que a pirâmide precisa das duas camadas.
 
@@ -614,6 +792,19 @@ _, err := tokens.Validar(token)   // o token "envelheceu" 2 horas em zero segund
   ```
   E também mudar o `init.sql`, para que instalações novas já nasçam com o valor.
 - **Lição:** é exatamente esse trabalho, repetido a cada mudança e em cada máquina, que as ferramentas de migração (como `golang-migrate`) automatizam. Num projeto pequeno, fazer à mão é aceitável; num projeto com equipe e produção, não.
+
+#### SQL novo da semana 3
+
+| Recurso | Para que | Onde |
+|---|---|---|
+| `INSERT ... ON CONFLICT (usuario_id) DO UPDATE` | "Upsert": cria se não existe, atualiza se já existe. Um adotante tem um cadastro só | `SalvarAdotante` |
+| Índice único **parcial** (`... WHERE status = 'em_analise'`) | Unicidade só para parte das linhas: um pedido *em análise* por animal, mas vários recusados | `init.sql` |
+| `count(*) FILTER (WHERE d.tipo = 'adocao')` | Contar só as linhas que passam na condição, na mesma consulta | Indicadores |
+| `EXTRACT(EPOCH FROM fim - inicio) / 86400` | Diferença entre datas em dias (EPOCH dá segundos; um dia tem 86.400) | Tempo até a adoção |
+| `count(*) - count(DISTINCT animal_id)` | Total de entradas menos a primeira de cada animal = reentradas | Taxa de reentrada |
+| `COALESCE(valor, 0)` | Trocar `NULL` por 0 (a média de nada é `NULL`) | Indicadores |
+
+**Divisão por zero:** com o banco vazio, "adoções ÷ entradas encerradas" seria 0 ÷ 0. A função `dividir` devolve 0 nesse caso, e o teste `TestIndicadores_BancoVazioNaoDividePorZero` garante isso.
 
 ### 5.9 Recursos de Go usados na semana 2
 
@@ -772,6 +963,44 @@ Cada decisão tem o **contexto**, a **escolha**, as **alternativas** considerada
 - **Escolha:** aplicar a mudança à mão no banco que está rodando (`ALTER TYPE ... ADD VALUE IF NOT EXISTS`) e também no `init.sql`.
 - **Motivo:** `docker compose down -v` apagaria os usuários e animais de teste. O `IF NOT EXISTS` deixa o comando seguro para rodar mais de uma vez. Na seção 5.8 está por que, num projeto maior, isso seria trabalho para uma ferramenta de migração.
 
+### D22: Quatro regras de triagem, todas obrigatórias (RN16)
+- **Contexto:** o plano citava exemplos de regra ("apartamento × cão adulto, outros pets, devolução anterior"), mas não fixava a lista.
+- **Escolha:** triagem aprovada pela equipe (RN06), telefone e cidade preenchidos, cão adulto não vai para apartamento, menos de 2 devoluções anteriores. Todas bloqueiam; o avaliador roda todas e junta os motivos.
+- **Motivo:** quatro regras bastam para mostrar o Strategy com casos variados (uma olha o cadastro, uma olha o animal, uma olha o histórico). Ter regras "de alerta" que não bloqueiam seria mais realista, mas complicaria sem ganhar nota. A regra "outros pets" ficou de fora: o campo existe e pode virar regra nova sem mexer no avaliador.
+
+### D23: Cadastro alterado volta para triagem pendente (RN15)
+- **Contexto:** se o adotante aprovado muda a moradia de "casa" para "apartamento", a aprovação anterior pode não valer mais.
+- **Escolha:** todo `PUT /adotantes/eu` grava `status_triagem = pendente`. O campo nem existe no formato do pedido.
+- **Motivo:** a equipe sempre avalia os dados atuais. E fecha a porta da atribuição em massa (seção 5.2).
+
+### D24: Triagem pendente pode pedir; só a aprovação exige triagem aprovada
+- **Contexto:** a RN06 diz "só adotante com triagem aprovada pode ter pedido **aprovado**".
+- **Escolha:** o adotante pendente faz o pedido; ele fica em análise até a equipe avaliar a triagem e decidir. Reprovado não pode pedir (422).
+- **Motivo:** é o fluxo natural da demonstração: a pessoa se cadastra, pede, e a equipe avalia tudo de uma vez. Exigir triagem aprovada antes de pedir obrigaria o adotante a esperar sem nada para fazer.
+
+### D25: A devolução pede a condição de saúde do animal
+- **Contexto:** a devolução gera uma entrada nova, e toda entrada exige condição de saúde (RN01).
+- **Escolha:** `POST /adocoes/:id/devolucao` exige `condicao_saude`. O status do animal segue a RN13: volta `disponivel` se saudável, `em_tratamento` nos outros casos.
+- **Motivo:** sem isso, a devolução criaria justamente o tipo de entrada sem condição de saúde que a especificação aponta como problema da base de Austin.
+
+### D26: Taxa de reentrada = reentradas ÷ entradas
+- **Contexto:** o plano dizia "entradas de animais com mais de uma entrada ÷ total". Lido ao pé da letra, um animal com 2 entradas contaria 2 no numerador, incluindo a primeira, que não é reentrada.
+- **Escolha:** reentradas são as entradas que não foram a primeira do animal (`count(*) - count(DISTINCT animal_id)`). O cálculo é por espécie.
+- **Motivo:** responde direto à pergunta "de cada 100 chegadas, quantas são de animais que já tinham passado por aqui?". O plano foi ajustado.
+
+### D27: Eventos publicados depois da transação, síncronos e só no log
+- **Escolha:** o `AdocaoService` chama `publicar` só depois que o repositório devolveu sucesso. Os assinantes rodam na mesma hora e escrevem no log.
+- **Motivo:** avisar alguém de uma adoção que deu rollback seria um erro. Fila de mensagens, envio assíncrono e e-mail de verdade seriam a versão de produção; para mostrar o Observer, não acrescentam nada.
+
+### D28: Indicadores só no Postgres; nos testes do router, um falso com números fixos
+- **Contexto:** os outros repositórios têm uma versão em memória. Para os indicadores, ela teria que reimplementar as contas do SQL em Go.
+- **Escolha:** `IndicadoresRepository` tem só a implementação Postgres, testada na integração com valores conferidos à mão. O teste do router usa `indicadoresFixos`, que devolve sempre os mesmos números.
+- **Motivo:** o que importa testar é o SQL (integração) e a permissão e a feature flag (router). Uma versão em memória seria código a mais testando a si mesma.
+
+### D29: Feature flag desligada = rota inexistente
+- **Escolha:** com `FEATURE_INDICADORES` diferente de `true`, a rota não é registrada e responde 404. O `/health` informa o estado da flag.
+- **Motivo:** é a forma mais simples e mais segura: uma funcionalidade desligada não tem nenhum código executando. O front descobre pelo `/health` se deve mostrar o painel.
+
 *(Novas decisões serão registradas aqui durante a implementação.)*
 
 ---
@@ -881,6 +1110,12 @@ O tutorial `web-service-gin` é didático e não foi feito para produção. Prob
 - **Causa:** o teste foi escrito supondo uma função auxiliar que nunca foi criada.
 - **Correção:** usar a função de verdade, `authSvc.CriarFuncionario(ctx, email, senha)`, que já existia desde a semana 1.
 - **Lição:** em Go, esse tipo de erro não chega a rodar: o compilador para antes. É uma vantagem das linguagens com tipos checados na compilação. E não vale criar uma função só para o teste quando a de produção já faz o serviço.
+
+### E13: Testes de integração pulados sem aviso
+- **Como apareceu:** depois de acrescentar um teste de integração, `go test ./internal/integracao/ -run Recusar -v` respondeu `--- SKIP` e `ok`. Parecia que tinha passado.
+- **Causa:** a variável `TEST_DATABASE_URL` tinha sido definida num comando anterior do PowerShell, e cada terminal novo começa sem ela. Sem a variável, os testes de integração se pulam de propósito (seção 9.3).
+- **Correção:** definir a variável no mesmo terminal, antes do `go test`.
+- **Lição:** `ok` não quer dizer "testado". Leia se apareceu `SKIP`. No CI isso não acontece, porque o workflow define a variável sempre.
 
 *(Erros de implementação, mensagens de erro e como foram corrigidos serão registrados aqui.)*
 
@@ -1090,7 +1325,7 @@ func (s *AnimalService) Listar(ctx context.Context, f repository.FiltroAnimais, 
 4. **Repository, numa transação:**
    ```sql
    BEGIN;
-   INSERT INTO desfecho (entrada_id, tipo, data, observacao) VALUES (7, 'obito', ...);
+   INSERT INTO desfecho (entrada_id, tipo, data) VALUES (7, 'obito', now());
    UPDATE animal SET status = 'fora_do_abrigo' WHERE id = 3 AND status = 'disponivel';
    -- 0 linhas alteradas? ROLLBACK e 409. Senão:
    COMMIT;
@@ -1098,30 +1333,62 @@ func (s *AnimalService) Listar(ctx context.Context, f repository.FiltroAnimais, 
    Se duas pessoas registram desfecho ao mesmo tempo, a restrição `UNIQUE` em `desfecho.entrada_id` barra a segunda, e o repository traduz o erro `23505` do Postgres em 409.
 5. **Resposta:** 201 com o desfecho criado.
 
-### 8.10 Prévia do fluxo de adoção (semana 3)
+### 8.10 Arquivos novos da semana 3
 
 ```
-Adotante                API                          Banco
-   │  POST /pedidos       │                              │
-   │─────────────────────▶│ AuthMiddleware: token ok?    │
-   │                      │ RequerPapel: é adotante?     │
-   │                      │ AdocaoService.Solicitar:     │
-   │                      │   animal está disponível?    │
-   │                      │   já há pedido em análise?   │
-   │                      │──── grava pedido ───────────▶│
-   │                      │──── animal → reservado ─────▶│
-   │◀──── 201 Created ────│                              │
-
-Funcionário
-   │ POST /pedidos/9/aprovar                             │
-   │─────────────────────▶│ AdocaoService.Aprovar:       │
-   │                      │   triagem do adotante ok?    │
-   │                      │── cria adoção + desfecho ───▶│ (numa transação)
-   │                      │── animal → adotado ─────────▶│
-   │                      │ publica evento "AdocaoFeita" │
-   │                      │   → auditoria, aviso adotante│
-   │◀──── 200 OK ─────────│                              │
+api/internal/
+├── domain/adocao.go        Adotante, PedidoAdocao, Adocao, Devolucao, Indicadores, enums, validação de CPF
+├── triagem/triagem.go      Strategy: interface Regra, as 4 regras e o Avaliador
+├── events/events.go        Observer: Publicador, LogAuditoria, NotificadorAdotante
+├── repository/
+│   ├── adocao.go           interfaces AdocaoRepository e IndicadoresRepository
+│   ├── adocao_postgres.go  SQL, transações e os indicadores
+│   └── adocao_memoria.go   versão falsa para os testes (mexe no AnimalMemoria)
+├── service/
+│   ├── adotante.go         cadastro do adotante e avaliação da triagem
+│   ├── adocao.go           Façade: Solicitar, Aprovar, Recusar, Devolver e as listagens
+│   └── indicadores.go      porta de entrada dos indicadores
+└── handler/adocao.go       rotas de adotantes, pedidos, adoções, devoluções e indicadores
 ```
+
+O `main.go` ganhou a montagem dos padrões: cria o `Publicador`, inscreve os dois assinantes, escolhe `triagem.Padrao()` e entrega tudo ao `AdocaoService`.
+
+### 8.11 O fluxo de adoção, passo a passo
+
+```
+Adotante                    API                                        Banco
+   │ PUT /adotantes/eu        │ cadastro com CPF válido                   │
+   │─────────────────────────▶│ status_triagem = pendente (sempre) ──────▶│ INSERT ... ON CONFLICT
+   │◀──────── 200 ────────────│                                           │
+   │                          │                                           │
+Funcionário: PATCH /adotantes/1/triagem {"status":"aprovado"} ───────────▶│ UPDATE adotante
+   │                          │                                           │
+   │ POST /pedidos            │ Autenticar → RequerPapel(adotante)        │
+   │ {"animal_id": 2}         │ Solicitar: tem cadastro? não reprovado?   │
+   │─────────────────────────▶│   animal disponível? (RN05)               │
+   │                          │── BEGIN; INSERT pedido (índice RN07) ────▶│
+   │                          │── UPDATE animal ... AND status='disponivel'│ → reservado
+   │◀──────── 201 ────────────│── COMMIT ────────────────────────────────▶│
+   │                          │                                           │
+Funcionário: GET /pedidos/1/triagem → {"aprovado":true,"motivos":[]}      │
+Funcionário: POST /pedidos/1/aprovar                                      │
+   │                          │ Aprovar: pedido em análise?               │
+   │                          │   triagem (Strategy) aprova? senão 422    │
+   │                          │   reservado → adotado permitido? (State)  │
+   │                          │   qual a entrada aberta?                  │
+   │                          │── BEGIN; pedido → aprovado (CAS) ────────▶│
+   │                          │── INSERT adocao; INSERT desfecho 'adocao'▶│
+   │                          │── animal → adotado (CAS); COMMIT ────────▶│
+   │                          │ publicar AdocaoAprovada (Observer) → log  │
+   │                          │                                           │
+Funcionário: POST /adocoes/1/devolucao {"motivo":..., "condicao_saude":...}│
+   │                          │── BEGIN; INSERT devolucao ───────────────▶│
+   │                          │── INSERT entrada (origem devolucao,      ▶│
+   │                          │     devolucao_id = 1)                     │
+   │                          │── animal adotado → disponivel; COMMIT ───▶│
+```
+
+Repare que **cada passo que mexe em mais de uma tabela é uma transação**, e cada mudança de status (do animal e do pedido) é compare-and-set. Se dois funcionários clicarem "aprovar" ao mesmo tempo, um recebe 200 e o outro 409.
 
 ---
 
@@ -1179,6 +1446,9 @@ go run golang.org/x/vuln/cmd/govulncheck@latest ./...   # vulnerabilidades conhe
 
 **Resultado na semana 1:** todos os testes passando, cobertura total de 92%.
 **Resultado na semana 2:** todos os testes passando, cobertura total de 91,1%. Caiu um pouco porque entrou muito código novo; continua bem acima do mínimo de 60% do CI.
+**Resultado na semana 3:** todos os testes passando, cobertura total de 90,0%.
+
+> **Atenção (erro E13):** a variável `TEST_DATABASE_URL` vale só no terminal em que foi definida. Num terminal novo, defina de novo. Se aparecer `--- SKIP` nos testes de integração, é isso.
 
 ### 9.4 Testar a API na mão
 
@@ -1209,6 +1479,8 @@ O job `docker` é um primeiro **teste de fumaça** (*smoke test*): não testa tu
 | Testes de integração aparecem como `SKIP` | Falta `TEST_DATABASE_URL` | Definir a variável (9.3) |
 | `recusando apagar o banco` | `TEST_DATABASE_URL` aponta para um banco sem `_teste` no nome | Usar `adocao_teste` |
 | Login devolve 429 | 5 logins errados em 1 minuto | Esperar 1 minuto, ou reiniciar a API |
+| `/api/indicadores` devolve 404 | Feature flag desligada | `FEATURE_INDICADORES=true` no `.env` e `docker compose up -d api` |
+| Aprovar devolve 422 "a triagem não aprovou" | Alguma regra da triagem recusou | `GET /api/pedidos/:id/triagem` mostra os motivos |
 
 ---
 
@@ -1275,6 +1547,29 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 
 **Próximo passo:** semana 3 (adotantes, triagem com Strategy, pedidos, adoção e devolução com Façade e Observer, indicadores).
 
+**Commit:** `3f67eb7 Semana 2: animais, entradas, desfechos e procedimentos`.
+
+### 29/11/2026: Semana 3, adoção, triagem e indicadores
+**O que foi feito, em ordem:**
+1. Domínio da adoção: `Adotante`, `PedidoAdocao`, `Adocao`, `Devolucao`, `Indicadores`, os enums e a validação de CPF com dígitos verificadores.
+2. Triagem com Strategy, por TDD: teste vermelho (nem compilava), código verde, e uma refatoração de verdade na mensagem de uma regra.
+3. Eventos com Observer: `Publicador`, `LogAuditoria`, `NotificadorAdotante`.
+4. Repositórios da adoção (Postgres e memória) e dos indicadores (só Postgres, D28). O `emTransacao` virou uma função compartilhada pelos dois repositórios.
+5. `AdotanteService` e `AdocaoService` (Façade), com os 18 testes escritos antes do código.
+6. Rotas de adotantes, pedidos, adoções, devoluções e indicadores; feature flag na rota dos indicadores.
+7. Testes do router (matriz de permissões, regra de dono, flag desligada, códigos HTTP) e de integração (índice único, rollback da aprovação, recusa, upsert do adotante, fluxo completo com indicadores conferidos à mão).
+8. Verificação com `curl` no Docker: pedido sem cadastro (422), cadastro enviando `status_triagem: aprovado` (ficou `pendente`), triagem mostrando o motivo, aprovação com triagem pendente (422), adotante tentando aprovar (403), aprovação, devolução, animal de volta ao catálogo, indicadores para funcionário (403) e para admin (200).
+9. `docs/api.md` com as rotas novas e exemplos; `plano.md` com RN15, RN16, a RN09 ajustada e a definição da taxa de reentrada.
+10. Corrigido um exemplo de SQL da seção 8.9, que citava uma coluna `observacao` que não existe.
+
+**Problemas que apareceram:** testes de integração pulados por falta da variável de ambiente (E13). O relatório de cobertura mostrou `RecusarPedido` do Postgres sem teste, e o teste foi escrito (seção 5.7).
+
+**Decisões novas:** D22 a D29.
+
+**Números:** cobertura total de 90,0%.
+
+**Próximo passo:** semana 4 (front em React, Cypress, `seed.sql` com dados de demonstração, `docs/padroes.md`, ensaio da demonstração).
+
 ---
 
 ## 11. Glossário
@@ -1287,7 +1582,15 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 | **Bcrypt** | Função de hash lenta, feita para senhas |
 | **Branch** | Ramo de desenvolvimento no Git |
 | **CEP** | Código postal; guardado separado do endereço para poder validar |
+| **Atribuição em massa** | Ataque em que o cliente manda um campo que não deveria poder mudar (ex.: `status_triagem`) |
 | **CI / CD** | Integração Contínua / Deployment Contínuo |
+| **Dígito verificador** | Dígito calculado a partir dos outros, que denuncia erro de digitação (os 2 últimos do CPF) |
+| **Evento** | Aviso de que algo aconteceu (ex.: "adoção aprovada"), entregue aos assinantes |
+| **Façade** | Padrão estrutural: uma porta simples para um conjunto complicado (`AdocaoService`) |
+| **Índice parcial** | Índice que vale só para as linhas que passam numa condição (`WHERE status = 'em_analise'`) |
+| **Observer** | Padrão comportamental: quem publica não conhece quem ouve; os assinantes se inscrevem |
+| **Strategy** | Padrão comportamental: variações de um comportamento viram objetos trocáveis (as regras de triagem) |
+| **Upsert** | Inserir ou, se já existir, atualizar (`INSERT ... ON CONFLICT DO UPDATE`) |
 | **Autenticação opcional** | Rota que aceita visitante sem token, mas usa o papel quando há um token válido (e recusa um token inválido) |
 | **Claim** | Uma informação dentro do JWT (`sub`, `exp`, `role`) |
 | **Commit / Rollback** | Confirmar / desfazer tudo o que uma transação fez |
@@ -1406,6 +1709,20 @@ Tente responder sem olhar. As respostas estão nas seções indicadas.
 17s. O que foi o "vermelho" no TDD da máquina de estados? A etapa de refatorar é obrigatória? *(5.7)*
 17t. Num `PATCH`, como o Go diferencia "campo não enviado" de "campo enviado como `false`"? *(5.9)*
 17u. Como acrescentar um valor a um enum num banco que já tem dados, sem apagar nada? *(5.8, D21)*
+
+**Código da semana 3**
+17v. Mostre como seria a triagem sem o Strategy. O que muda para acrescentar uma regra, antes e depois? *(5.4)*
+17w. Por que o avaliador roda todas as regras em vez de parar na primeira que recusa? *(5.4, D22)*
+17x. Quem o `AdocaoService` avisa quando uma adoção é aprovada? Como ele sabe? *(5.4, Observer)*
+17y. Por que o evento só é publicado depois da transação? *(D27)*
+17z. O que a Façade esconde do handler na aprovação? Qual o risco de uma Façade grande demais? *(5.4)*
+17aa. Um adotante manda `"status_triagem": "aprovado"` no cadastro. Quais são as duas barreiras que impedem a autoaprovação? *(5.2)*
+17ab. Como o `GET /pedidos` garante que um adotante não vê os pedidos de outro, se a rota aceita qualquer usuário logado? *(5.2)*
+17ac. Se alguém mudar o status do animal direto no banco, o que ainda impede dois pedidos em análise para ele? *(5.8)*
+17ad. Como a taxa de reentrada é calculada, e por que a definição do plano foi ajustada? *(5.8, D26)*
+17ae. O que acontece com a rota `/indicadores` quando a feature flag está desligada? *(5.6, D29)*
+17af. Na triagem, como foi a etapa "refatorar" do TDD, e por que os testes deram segurança para fazê-la? *(5.7)*
+17ag. Um `go test` respondeu `ok`, mas os testes de integração não rodaram. Como perceber isso? *(E13)*
 
 **CI e testes**
 18. O que é integração contínua e que problema ela resolve? *(5.6)*

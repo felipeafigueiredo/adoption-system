@@ -167,12 +167,14 @@ Tempo de permanência = `desfecho.data − entrada.data_hora`, calculado na cons
 | RN06 | Só adotante com triagem `aprovado` pode ter pedido aprovado. |
 | RN07 | Um animal tem no máximo um pedido `em_analise` por vez. |
 | RN08 | Aprovar um pedido cria a adoção, o desfecho `adocao` da entrada aberta e muda o animal para `adotado`, numa única transação. |
-| RN09 | Devolução exige adoção existente e motivo; gera nova entrada com origem `devolucao` e o animal volta a `disponivel`. |
+| RN09 | Devolução exige adoção existente, motivo e condição de saúde do animal; gera nova entrada com origem `devolucao` e o animal volta a `disponivel` (ou `em_tratamento`, pela RN13). |
 | RN10 | Um animal só tem uma entrada aberta (sem desfecho) por vez. |
 | RN11 | Transições de status seguem a máquina de estados (seção 4). Transição inválida retorna 409. |
 | RN12 | Castração feita no abrigo muda `animal.castracao` para `sim`. |
 | RN13 | Animal que entra saudável fica `disponivel`; nas demais condições de saúde, `em_tratamento`. |
 | RN14 | A mudança manual de status só alterna entre `disponivel` e `em_tratamento`. Os outros status só mudam pelos fluxos próprios (pedido, aprovação, desfecho, reentrada, devolução). |
+| RN15 | O adotante não escolhe o resultado da própria triagem: todo cadastro novo ou alterado fica `pendente` até a equipe avaliar. |
+| RN16 | Para aprovar um pedido, todas as regras da triagem precisam passar: triagem `aprovado`, telefone e cidade preenchidos, cão adulto não vai para apartamento, menos de 2 devoluções anteriores. |
 
 ### 2.4 Indicadores
 
@@ -181,7 +183,7 @@ Tempo de permanência = `desfecho.data − entrada.data_hora`, calculado na cons
 | Taxa de adoção | entradas com desfecho `adocao` ÷ entradas com desfecho |
 | Tempo até a adoção | média de dias entre a entrada e o desfecho `adocao` |
 | Taxa de devolução | devoluções ÷ adoções |
-| Taxa de reentrada | entradas de animais com mais de uma entrada ÷ total, por espécie |
+| Taxa de reentrada | reentradas (entradas que não foram a primeira do animal) ÷ total de entradas, por espécie |
 
 Cada indicador é uma consulta SQL.
 
@@ -274,14 +276,14 @@ O slide final diz "padrão é meio, não meta". Por isso usamos só padrões que
 | **S** Responsabilidade única | Handler só traduz HTTP; service só regra; repository só SQL |
 | **O** Aberto/Fechado | Regra de triagem nova = tipo novo, sem editar o avaliador. Assinante novo de evento = sem editar o service |
 | **L** Substituição de Liskov | O repositório em memória substitui o Postgres nos testes |
-| **I** Segregação de interface | `RegraTriagem` e `Assinante` têm um único método |
+| **I** Segregação de interface | `triagem.Regra` e `events.Assinante` têm um único método |
 | **D** Inversão de dependência | `main.go` cria as implementações concretas e injeta nos construtores |
 
 ### 4.2 Padrões aplicados
 
 | Padrão | Categoria | Problema real no sistema | Solução |
 |---|---|---|---|
-| **Strategy** | Comportamental | A triagem do adotante tem regras que podem mudar (apartamento × cão adulto, outros pets, devolução anterior) | Interface `RegraTriagem { Avaliar(adotante, animal) error }`. O `AvaliadorTriagem` guarda uma lista de regras e roda todas, como `Peca` com sua lista de `MovimentoStrategy` |
+| **Strategy** | Comportamental | A triagem do adotante tem regras que podem mudar (apartamento × cão adulto, outros pets, devolução anterior) | Interface `triagem.Regra { Avaliar(c Caso) error }`, em que `Caso` traz adotante, animal e número de devoluções anteriores. O `triagem.Avaliador` guarda uma lista de regras e roda todas, como `Peca` com sua lista de `MovimentoStrategy` |
 | **State** | Comportamental | O status do animal tem transições permitidas e proibidas (não se adota um animal `em_tratamento`) | Um mapa de transições no `domain`: cada status sabe para quais pode ir. Evita `if status == ...` espalhados |
 | **Observer** | Comportamental | Uma adoção ou devolução precisa registrar log de auditoria e avisar o adotante | `Publicador` com `Registrar(assinante)` e `Notificar(evento)`. Assinantes: `LogAuditoria` e `NotificadorAdotante` (só escreve no log). Mesmo desenho do `ObservadorTabuleiro` |
 | **Façade** | Estrutural | Adotar envolve pedido, triagem, adoção, desfecho, status e eventos | `AdocaoService` expõe só `Solicitar`, `Aprovar`, `Recusar` e `Devolver`. O handler fala só com ele |
@@ -319,10 +321,12 @@ Base: `/api`. JSON em todas as respostas. Erros no formato `{"erro": "mensagem"}
 | GET | `/animais/:id/procedimentos` | funcionário, admin | Vacinas, castração, tratamentos | 200 |
 | POST | `/animais/:id/procedimentos` | funcionário, admin | Registra procedimento | 201, 400 |
 | GET | `/adotantes` | funcionário, admin | Lista adotantes | 200 |
-| PUT | `/adotantes/eu` | adotante | Preenche ou atualiza o próprio cadastro | 200, 400 |
+| GET | `/adotantes/eu` | adotante | Vê o próprio cadastro | 200, 404 |
+| PUT | `/adotantes/eu` | adotante | Preenche ou atualiza o próprio cadastro (a triagem volta a `pendente`) | 200, 400, 409 |
 | PATCH | `/adotantes/:id/triagem` | funcionário, admin | Aprova ou reprova a triagem | 200, 404 |
 | POST | `/pedidos` | adotante | Pede adoção | 201, 400, 409, 422 |
 | GET | `/pedidos` | adotante (os seus), funcionário, admin (todos) | Lista pedidos | 200 |
+| GET | `/pedidos/:id/triagem` | funcionário, admin | Resultado das regras de triagem, com os motivos | 200, 404 |
 | POST | `/pedidos/:id/aprovar` | funcionário, admin | Aprova e gera a adoção | 200, 404, 409, 422 |
 | POST | `/pedidos/:id/recusar` | funcionário, admin | Recusa com motivo | 200, 404, 409 |
 | GET | `/adocoes` | adotante (as suas), funcionário, admin | Lista adoções | 200 |

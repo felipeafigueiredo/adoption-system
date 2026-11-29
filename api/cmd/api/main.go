@@ -13,10 +13,12 @@ import (
 
 	"adocao/internal/auth"
 	"adocao/internal/config"
+	"adocao/internal/events"
 	"adocao/internal/handler"
 	"adocao/internal/middleware"
 	"adocao/internal/repository"
 	"adocao/internal/service"
+	"adocao/internal/triagem"
 )
 
 func main() {
@@ -35,20 +37,34 @@ func main() {
 	usuarios := repository.NovoUsuarioPostgres(db)
 	tokens := auth.NovoTokens(cfg.JWTSecret, time.Hour)
 	authSvc := service.NovoAuthService(usuarios, tokens)
-	animalSvc := service.NovoAnimalService(repository.NovoAnimalPostgres(db), cfg.EnderecoAbrigo)
+	animais := repository.NovoAnimalPostgres(db)
+	adocoes := repository.NovoAdocaoPostgres(db)
+	animalSvc := service.NovoAnimalService(animais, cfg.EnderecoAbrigo)
+
+	// Observer: quem quer ser avisado de adoções e devoluções se registra aqui.
+	eventos := events.NovoPublicador()
+	eventos.Registrar(events.LogAuditoria{Log: log.Default()})
+	eventos.Registrar(events.NotificadorAdotante{Log: log.Default()})
+
+	// Strategy: a política de triagem do abrigo é a lista padrão de regras.
+	adocaoSvc := service.NovoAdocaoService(adocoes, animais, triagem.Padrao(), eventos)
 
 	if err := authSvc.GarantirAdmin(context.Background(), cfg.AdminEmail, cfg.AdminSenha); err != nil {
 		log.Fatalf("não foi possível criar o admin inicial: %v", err)
 	}
 
 	router := handler.NovoRouter(handler.Dependencias{
-		Auth:              authSvc,
-		Animais:           animalSvc,
-		Tokens:            tokens,
-		LimiteLogin:       middleware.NovoLimiteTentativas(5, time.Minute),
-		OrigemFront:       cfg.OrigemFront,
-		ProxiesConfiaveis: cfg.ProxiesConfiaveis,
-		ChecarBanco:       db.PingContext,
+		Auth:               authSvc,
+		Animais:            animalSvc,
+		Adotantes:          service.NovoAdotanteService(adocoes),
+		Adocao:             adocaoSvc,
+		Indicadores:        service.NovoIndicadoresService(repository.NovoIndicadoresPostgres(db)),
+		FeatureIndicadores: cfg.FeatureIndicadores,
+		Tokens:             tokens,
+		LimiteLogin:        middleware.NovoLimiteTentativas(5, time.Minute),
+		OrigemFront:        cfg.OrigemFront,
+		ProxiesConfiaveis:  cfg.ProxiesConfiaveis,
+		ChecarBanco:        db.PingContext,
 	})
 
 	// "0.0.0.0" aceita conexões de fora do contêiner. O tutorial usava "localhost",

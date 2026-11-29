@@ -26,9 +26,13 @@ type executor interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-// emTransacao roda fn numa transação: se fn devolve erro, desfaz tudo (Rollback).
 func (r *AnimalPostgres) emTransacao(ctx context.Context, fn func(tx *sql.Tx) error) error {
-	tx, err := r.db.BeginTx(ctx, nil)
+	return emTransacao(ctx, r.db, fn)
+}
+
+// emTransacao roda fn numa transação: se fn devolve erro, desfaz tudo (Rollback).
+func emTransacao(ctx context.Context, db *sql.DB, fn func(tx *sql.Tx) error) error {
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
