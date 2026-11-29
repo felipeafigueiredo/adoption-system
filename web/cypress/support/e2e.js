@@ -34,8 +34,22 @@ Cypress.Commands.add('sair', () => {
 })
 
 // Atalho pela API (para preparar dados sem passar pela tela).
+// log: false para a senha não aparecer no registro de comandos nem no vídeo.
 Cypress.Commands.add('tokenDe', (email, senha) =>
-  cy.request('POST', '/api/auth/login', { email, senha }).its('body.token'),
+  cy.request({ method: 'POST', url: '/api/auth/login', body: { email, senha }, log: false }).its('body.token'),
+)
+
+// Conta do admin, lida da configuração (env do cypress.config.cjs).
+// Desde o Cypress 16, valores sensíveis como senhas são lidos com cy.env(),
+// que é assíncrono e não expõe a configuração inteira ao navegador (erro E17).
+const contaAdmin = () => cy.env(['adminEmail', 'adminSenha'])
+
+Cypress.Commands.add('entrarComoAdmin', () =>
+  contaAdmin().then(({ adminEmail, adminSenha }) => cy.entrar(adminEmail, adminSenha)),
+)
+
+Cypress.Commands.add('tokenDoAdmin', () =>
+  contaAdmin().then(({ adminEmail, adminSenha }) => cy.tokenDe(adminEmail, adminSenha)),
 )
 
 Cypress.Commands.add('apiCom', (token, metodo, url, body) =>

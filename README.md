@@ -1,7 +1,6 @@
 # Adote Pet
 
-<!-- Troque USUARIO/REPOSITORIO pelo caminho do repositório no GitHub para o selo funcionar -->
-![CI](https://github.com/USUARIO/REPOSITORIO/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/felipeafigueiredo/adoption-system/actions/workflows/ci.yml/badge.svg)
 
 Sistema de adoção de cães e gatos de um abrigo fictício, o **Adote Pet**. Trabalho da disciplina de Engenharia de Software. Acompanha cada animal do abrigo da entrada até o desfecho, com foco em adoções e devoluções.
 

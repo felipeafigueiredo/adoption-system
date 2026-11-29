@@ -9,7 +9,7 @@ describe('Devolução', () => {
     const email = `devolve${id}@teste.local`
     const senha = 'senha-e2e-123'
 
-    cy.tokenDe(Cypress.env('adminEmail'), Cypress.env('adminSenha')).then((admin) => {
+    cy.tokenDoAdmin().then((admin) => {
       cy.apiCom(admin, 'POST', '/animais', {
         nome: nomeAnimal, especie: 'cao', filhote: true, nascimento_estimado: true,
         entrada: { origem: 'rua_recolhimento', condicao_saude: 'saudavel' },
@@ -30,7 +30,7 @@ describe('Devolução', () => {
     })
 
     // Pela tela: registrar a devolução
-    cy.entrar(Cypress.env('adminEmail'), Cypress.env('adminSenha'))
+    cy.entrarComoAdmin()
     cy.get('[data-cy=menu-adotantes]').click()
     cy.contains('[data-cy=adocao]', nomeAnimal).within(() => {
       cy.get('[data-cy=btn-devolucao]').click()

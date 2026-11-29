@@ -1330,6 +1330,13 @@ O tutorial `web-service-gin` é didático e não foi feito para produção. Prob
 - **Efeito colateral:** todos os commits ganharam códigos (hashes) novos, porque o hash depende do conteúdo. O diário foi atualizado.
 - **Lição:** antes do primeiro `git push`, conferir o que vai junto (`git ls-files`). O que é público na internet não volta a ser privado; o melhor é nunca publicar.
 
+### E17: `Cypress.env()` não existe mais no Cypress 16
+- **Como apareceu:** na primeira execução do CI no GitHub, 2 dos 5 testes E2E falharam (o Cypress sai com o código igual ao número de testes que falharam: 2). O log dizia: *"`Cypress.env()` was removed in Cypress version 16.0.0. Please update to use `Cypress.expose()` for non-sensitive values, or `cy.env()` for sensitive values."*
+- **Causa:** os cenários de adoção e de devolução liam a conta do admin com `Cypress.env('adminSenha')`, uma função antiga. O Cypress 16 a removeu porque ela mandava **toda** a configuração para dentro do navegador, onde o código da página ou uma extensão poderiam ler senhas. Os 3 testes de autorização não usam a conta do admin e passaram.
+- **Correção:** dois comandos novos em [web/cypress/support/e2e.js](web/cypress/support/e2e.js), `cy.entrarComoAdmin()` e `cy.tokenDoAdmin()`, que leem a conta com `cy.env(['adminEmail', 'adminSenha'])`. O `cy.env()` é assíncrono (devolve o valor num `.then`) e só entrega as chaves pedidas. O login pela API também passou a usar `log: false`, para a senha não aparecer no registro de comandos nem no vídeo.
+- **Por que não foi pego antes:** o Cypress ainda não tinha rodado em lugar nenhum (o download local estava lento, E15). É o motivo de existir CI: o primeiro ambiente limpo achou o problema.
+- **Lição:** ao usar a versão mais nova de uma ferramenta, ler a lista de mudanças que quebram compatibilidade (*breaking changes*). E aproveitar o CI: ele roda o que a sua máquina não conseguiu.
+
 *(Novos erros serão registrados aqui.)*
 
 ---
@@ -1857,7 +1864,7 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 
 **Números:** cobertura total de 92%; imagem da API construída a partir de `scratch`; `govulncheck` sem vulnerabilidades.
 
-**Primeiro commit:** `ff48e94 Semana 1: fundação, autenticação, Docker e CI`. Antes dele, foram removidos um arquivo de cobertura perdido (E08) e criado o `.gitattributes` (E09). O material do professor (`docs-especificacao/`) entrou nesse commit e depois foi tirado de todo o histórico (E16).
+**Primeiro commit:** `ca65e71 Semana 1: fundação, autenticação, Docker e CI`. Antes dele, foram removidos um arquivo de cobertura perdido (E08) e criado o `.gitattributes` (E09). O material do professor (`docs-especificacao/`) entrou nesse commit e depois foi tirado de todo o histórico (E16).
 
 **Próximo passo:** semana 2 (animais, entradas, desfechos, procedimentos, máquina de estados com TDD).
 
@@ -1881,7 +1888,7 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 
 **Próximo passo:** semana 3 (adotantes, triagem com Strategy, pedidos, adoção e devolução com Façade e Observer, indicadores).
 
-**Commit:** `db9881d Semana 2: animais, entradas, desfechos e procedimentos`.
+**Commit:** `a308cae Semana 2: animais, entradas, desfechos e procedimentos`.
 
 ### 29/11/2026: Semana 3, adoção, triagem e indicadores
 **O que foi feito, em ordem:**
@@ -1904,7 +1911,7 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 
 **Próximo passo:** semana 4 (front em React, Cypress, `seed.sql` com dados de demonstração, `docs/padroes.md`, ensaio da demonstração).
 
-**Commit:** `0287c9c Semana 3`.
+**Commit:** `a21b871 Semana 3`.
 
 ### 29/11/2026: Semana 4, front-end, dados de demonstração e testes E2E
 **O que foi feito, em ordem:**
@@ -1920,7 +1927,7 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 10. Conferidos, por script, os 42 seletores `data-cy` usados nos testes contra o código das páginas, e as mensagens de erro da API que os testes esperam (com o mesmo JSON que o formulário envia).
 11. `README.md` reescrito (como rodar, contas, testes, estrutura) e `plano.md` com os desvios desta semana.
 
-**Problemas que apareceram:** arquivo `.js` com JSX (E14); a imagem do Cypress demorando muito a baixar numa conexão lenta (E15).
+**Problemas que apareceram:** arquivo `.js` com JSX (E14); a imagem do Cypress demorando muito a baixar numa conexão lenta (E15); material do professor publicado no GitHub (E16); 2 testes E2E falhando no primeiro CI por causa de uma função removida no Cypress 16 (E17). O CI também passou a usar as versões 7 das ações do GitHub (`checkout`, `setup-go`, `setup-node`, `upload-artifact`), que rodam em Node 24; as versões antigas usavam Node 20, descontinuado.
 
 **Decisões novas:** D30 a D39.
 
@@ -2122,6 +2129,7 @@ Tente responder sem olhar. As respostas estão nas seções indicadas.
 17au. Como o catálogo abre e fecha o painel lateral sem trocar de página? Por que ele não precisa chamar a API de novo? *(5.10, D38)*
 17av. Que cuidados de acessibilidade uma janela por cima da página precisa ter? *(5.10)*
 17aw. Por que os dados de contato usam o domínio `.local`? *(D39)*
+17ay. Dois testes E2E falharam só no CI. O que era `Cypress.env()`, por que foi removido e o que entrou no lugar? *(E17)*
 17ax. Um arquivo foi publicado no GitHub por engano. Por que um commit apagando o arquivo não resolve? O que resolve? *(E16)*
 
 **CI e testes**

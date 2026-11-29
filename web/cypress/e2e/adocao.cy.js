@@ -7,11 +7,9 @@ describe('Fluxo de adoção', () => {
     const nomeAnimal = `Bidu ${id}`
     const email = `adotante${id}@teste.local`
     const senha = 'senha-e2e-123'
-    const admin = Cypress.env('adminEmail')
-    const senhaAdmin = Cypress.env('adminSenha')
 
     // 1. A equipe registra a chegada do animal. Primeiro sem a condição de saúde: a API recusa (RN01).
-    cy.entrar(admin, senhaAdmin)
+    cy.entrarComoAdmin()
     cy.get('[data-cy=menu-animais]').click()
     cy.get('[data-cy=btn-novo-animal]').click()
     cy.get('[data-cy=animal-nome]').type(nomeAnimal)
@@ -46,7 +44,7 @@ describe('Fluxo de adoção', () => {
     cy.sair()
 
     // 4. A equipe vê que a triagem não aprova, aprova a triagem e depois o pedido
-    cy.entrar(admin, senhaAdmin)
+    cy.entrarComoAdmin()
     cy.get('[data-cy=menu-pedidos]').click()
     cy.contains('[data-cy=pedido]', nomeAnimal).within(() => {
       cy.get('[data-cy=btn-triagem]').click()
