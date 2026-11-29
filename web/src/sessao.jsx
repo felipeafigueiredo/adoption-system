@@ -47,6 +47,21 @@ export function useSessao() {
   return useContext(SessaoContexto)
 }
 
+// Quais áreas cada papel pode abrir (as mesmas regras do App.jsx).
+export function podeAbrir(papel, caminho) {
+  if (caminho.startsWith('/admin')) return papel === 'admin'
+  if (caminho.startsWith('/abrigo')) return papel === 'funcionario' || papel === 'admin'
+  if (caminho.startsWith('/minha-area')) return papel === 'adotante'
+  return true
+}
+
+// Para onde ir depois do login: de volta à página que pediu login, se a pessoa
+// pode abri-la; senão, a página inicial do papel. Sem essa checagem, quem entrava
+// depois de outra pessoa sair caía numa página que não era dela (erro E18).
+export function destinoAposLogin(papel, voltarPara) {
+  return voltarPara && podeAbrir(papel, voltarPara) ? voltarPara : paginaInicial(papel)
+}
+
 // Para onde cada papel vai depois do login.
 export function paginaInicial(papel) {
   if (papel === 'admin') return '/admin'

@@ -6,9 +6,12 @@ export default function Menu() {
   const { usuario, papel, ehEquipe, sair } = useSessao()
   const navegar = useNavigate()
 
+  // Ao sair numa página protegida, ela ainda pode mandar para o login guardando
+  // "voltar para esta página". O Login só obedece se a próxima pessoa puder
+  // abrir a página (destinoAposLogin, erro E18).
   function clicarSair() {
+    navegar('/', { replace: true })
     sair()
-    navegar('/')
   }
 
   return (

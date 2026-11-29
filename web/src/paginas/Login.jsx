@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { paginaInicial, useSessao } from '../sessao.jsx'
+import { destinoAposLogin, useSessao } from '../sessao.jsx'
 import { Mensagem } from '../componentes/Comuns.jsx'
 
 export default function Login() {
@@ -18,7 +18,7 @@ export default function Login() {
     setEnviando(true)
     try {
       const usuario = await entrar(email, senha)
-      navegar(local.state?.voltarPara || paginaInicial(usuario.papel), { replace: true })
+      navegar(destinoAposLogin(usuario.papel, local.state?.voltarPara), { replace: true })
     } catch (erro) {
       setMsg({ tipo: 'erro', texto: erro.message })
     } finally {

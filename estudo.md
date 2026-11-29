@@ -1337,6 +1337,15 @@ O tutorial `web-service-gin` é didático e não foi feito para produção. Prob
 - **Por que não foi pego antes:** o Cypress ainda não tinha rodado em lugar nenhum (o download local estava lento, E15). É o motivo de existir CI: o primeiro ambiente limpo achou o problema.
 - **Lição:** ao usar a versão mais nova de uma ferramenta, ler a lista de mudanças que quebram compatibilidade (*breaking changes*). E aproveitar o CI: ele roda o que a sua máquina não conseguiu.
 
+### E18: Depois que alguém saía, a próxima pessoa caía numa página que não era dela
+- **Como apareceu:** no CI, o último passo do teste de adoção falhou: o adotante entrava e não via a adoção na "Minha área". O log da API mostrou que, depois do login, a tela tinha ido para o **catálogo**, sem nem pedir os dados da "Minha área".
+- **Causa:** o admin clicava em "Sair" na página de animais. A página protegida percebia a sessão vazia **antes** de o menu levar para o catálogo, e mandava para o login guardando "depois, voltar para `/abrigo/animais`". Essa anotação fica no histórico do navegador e sobrevive até a recarregar a página. Quando o adotante entrava, o login obedecia a anotação, o adotante não tinha acesso à página de animais e caía no catálogo com o aviso "Você não tem acesso".
+- **Não era só do teste:** numa demonstração, se o funcionário saísse e um adotante entrasse na mesma aba, aconteceria a mesma coisa.
+- **Primeira tentativa (não bastou):** inverter a ordem no "Sair" (ir para o catálogo e depois encerrar a sessão). O React Router aplica a navegação um instante depois, e a página protegida continuava reagindo primeiro.
+- **Correção:** o login só obedece "voltar para a página X" se quem entrou **pode** abrir X (`destinoAposLogin` e `podeAbrir` em [web/src/sessao.jsx](web/src/sessao.jsx)). Senão, vai para a página inicial do papel. Conferido no navegador: com a anotação velha apontando para animais, o adotante foi para a "Minha área" e viu a adoção.
+- **Como foi achado:** pelo log de requisições da API que o CI guarda quando falha (o passo "Logs em caso de falha"). A sequência das chamadas contou a história que a mensagem do Cypress ("não achei o elemento") não contava.
+- **Lição:** teste E2E pega bugs que nenhum teste de unidade pega, porque eles aparecem só na **sequência** de ações de pessoas diferentes.
+
 *(Novos erros serão registrados aqui.)*
 
 ---
@@ -1927,7 +1936,7 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 10. Conferidos, por script, os 42 seletores `data-cy` usados nos testes contra o código das páginas, e as mensagens de erro da API que os testes esperam (com o mesmo JSON que o formulário envia).
 11. `README.md` reescrito (como rodar, contas, testes, estrutura) e `plano.md` com os desvios desta semana.
 
-**Problemas que apareceram:** arquivo `.js` com JSX (E14); a imagem do Cypress demorando muito a baixar numa conexão lenta (E15); material do professor publicado no GitHub (E16); 2 testes E2E falhando no primeiro CI por causa de uma função removida no Cypress 16 (E17). O CI também passou a usar as versões 7 das ações do GitHub (`checkout`, `setup-go`, `setup-node`, `upload-artifact`), que rodam em Node 24; as versões antigas usavam Node 20, descontinuado.
+**Problemas que apareceram:** arquivo `.js` com JSX (E14); a imagem do Cypress demorando muito a baixar numa conexão lenta (E15); material do professor publicado no GitHub (E16); 2 testes E2E falhando no primeiro CI por causa de uma função removida no Cypress 16 (E17); depois de alguém sair, a próxima pessoa caía numa página que não era dela (E18). O CI também passou a usar as versões 7 das ações do GitHub (`checkout`, `setup-go`, `setup-node`, `upload-artifact`), que rodam em Node 24; as versões antigas usavam Node 20, descontinuado.
 
 **Decisões novas:** D30 a D39.
 
@@ -2129,6 +2138,7 @@ Tente responder sem olhar. As respostas estão nas seções indicadas.
 17au. Como o catálogo abre e fecha o painel lateral sem trocar de página? Por que ele não precisa chamar a API de novo? *(5.10, D38)*
 17av. Que cuidados de acessibilidade uma janela por cima da página precisa ter? *(5.10)*
 17aw. Por que os dados de contato usam o domínio `.local`? *(D39)*
+17az. Por que o adotante caía no catálogo depois que o admin saía? Por que inverter a ordem no "Sair" não resolveu? *(E18)*
 17ay. Dois testes E2E falharam só no CI. O que era `Cypress.env()`, por que foi removido e o que entrou no lugar? *(E17)*
 17ax. Um arquivo foi publicado no GitHub por engano. Por que um commit apagando o arquivo não resolve? O que resolve? *(E16)*
 
