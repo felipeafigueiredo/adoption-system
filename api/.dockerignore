@@ -1,0 +1,8 @@
+# Arquivos que não precisam ir para o contexto de build do Docker.
+# Contexto menor = build mais rápido, e testes não entram na imagem.
+**/*_test.go
+coverage.out
+coverage.html
+*.exe
+Dockerfile
+.dockerignore

@@ -1,0 +1,44 @@
+# Sobe o sistema inteiro:  docker compose up -d --build
+# Apaga tudo, inclusive os dados:  docker compose down -v
+# Os valores ${...} vêm do arquivo .env (copie de .env.example).
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - dados-pg:/var/lib/postgresql/data          # dados persistem entre down/up
+      - ./db:/docker-entrypoint-initdb.d:ro        # .sql rodados na 1ª subida
+    ports:
+      # Só para rodar os testes de integração no seu computador.
+      # Porta 5440 do computador → 5432 do contêiner. Não usamos 5432/5433 no
+      # computador porque costumam estar ocupadas (Postgres instalado, outros projetos).
+      - "127.0.0.1:5440:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  api:
+    build: ./api
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      FRONT_ORIGIN: ${FRONT_ORIGIN}
+      ENDERECO_ABRIGO: ${ENDERECO_ABRIGO}
+      FEATURE_INDICADORES: ${FEATURE_INDICADORES}
+      GIN_MODE: release
+    depends_on:
+      db:
+        condition: service_healthy                 # só sobe quando o banco responde
+    ports:
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  dados-pg:

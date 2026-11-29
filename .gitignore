@@ -1,0 +1,21 @@
+# Segredos e configuração local
+.env
+
+# Go
+api/coverage
+api/coverage.out
+api/coverage.html
+*.exe
+*.test
+
+# Node / front
+web/node_modules/
+web/dist/
+web/cypress/videos/
+web/cypress/screenshots/
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

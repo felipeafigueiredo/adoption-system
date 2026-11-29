@@ -1,0 +1,8 @@
+# Guarda arquivos de texto com quebra de linha LF (padrão Linux), mesmo no Windows.
+# Scripts e arquivos de configuração com CRLF podem quebrar dentro de contêineres e no CI.
+* text=auto eol=lf
+
+# Arquivos binários: nunca converter.
+*.pdf binary
+*.png binary
+*.jpg binary
