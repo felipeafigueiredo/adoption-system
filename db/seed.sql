@@ -2,6 +2,7 @@
 -- Senhas de teste (públicas, só para a aula):
 --   funcionario@abrigo.local  / func-demo-123
 --   maria@demo.local, joao@demo.local, carla@demo.local / adotante-demo-123
+--   professor@demo.local      / 12345678 (adotante com triagem aprovada, para a avaliação)
 -- O admin NÃO está aqui: a API cria a partir de ADMIN_EMAIL/ADMIN_PASSWORD (decisão D11).
 --
 -- As datas são relativas a "agora" (now() - interval), para os indicadores sempre
@@ -12,13 +13,16 @@ INSERT INTO usuario (id, email, senha_hash, papel) VALUES
   (1, 'funcionario@abrigo.local', '$2a$12$pRtYuzab/P6dDq5Swxr10OWKiwnraUdF9NtdGgjztMw4PuV6Fv3Uq', 'funcionario'),
   (2, 'maria@demo.local',         '$2a$12$Y9KmzUbn1ONnlwBq5f9VGOThw3hroqLsZ2oRaluTZRnArS8R451Za', 'adotante'),
   (3, 'joao@demo.local',          '$2a$12$Y9KmzUbn1ONnlwBq5f9VGOThw3hroqLsZ2oRaluTZRnArS8R451Za', 'adotante'),
-  (4, 'carla@demo.local',         '$2a$12$Y9KmzUbn1ONnlwBq5f9VGOThw3hroqLsZ2oRaluTZRnArS8R451Za', 'adotante');
+  (4, 'carla@demo.local',         '$2a$12$Y9KmzUbn1ONnlwBq5f9VGOThw3hroqLsZ2oRaluTZRnArS8R451Za', 'adotante'),
+  (5, 'professor@demo.local',     '$2a$12$.J5hITnhRvpQxpSQvhEn9.M1flbMYvab9MwD1tIYl8dAXnPOCouVq', 'adotante');
 
 -- Maria: aprovada. João: pendente e mora em apartamento. Carla: aprovada, já devolveu um animal.
+-- Professor: aprovado e sem histórico, pronto para pedir uma adoção pelo catálogo.
 INSERT INTO adotante (id, usuario_id, nome, cpf, telefone, cidade, tipo_moradia, tem_outros_pets, status_triagem) VALUES
   (1, 2, 'Maria Oliveira', '12345678909', '84991110001', 'Natal',     'casa',        TRUE,  'aprovado'),
   (2, 3, 'João Pereira',   '98765432100', '84992220002', 'Parnamirim', 'apartamento', FALSE, 'pendente'),
-  (3, 4, 'Carla Santos',   '45678912364', '84993330003', 'Natal',     'casa',        TRUE,  'aprovado');
+  (3, 4, 'Carla Santos',   '45678912364', '84993330003', 'Natal',     'casa',        TRUE,  'aprovado'),
+  (4, 5, 'Professor',      '11144477735', '84994440004', 'Natal',     'casa',        FALSE, 'aprovado');
 
 -- ---------- Animais ----------
 INSERT INTO animal (id, nome, especie, filhote, sexo, castracao, raca_principal, cor_principal, data_nascimento, nascimento_estimado, status) VALUES

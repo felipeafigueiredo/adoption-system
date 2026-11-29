@@ -578,7 +578,7 @@ Quatro semanas. Se o prazo for outro, a ordem continua a mesma.
 ### 12.1 Preparação
 
 - `docker compose up -d --build` testado antes em outra máquina ou com `down -v`.
-- O `seed.sql` cria: 1 funcionário, 3 adotantes (dois aprovados, um pendente), 15 animais e algumas adoções, uma recusa e uma devolução antigas para os indicadores terem dados. As datas são relativas a `now()`, então a demo parece recente em qualquer dia. O admin vem do `.env`. Os animais não têm foto: o card mostra um desenho da espécie (fotos de terceiros teriam direitos autorais e dependeriam de internet).
+- O `seed.sql` cria: 1 funcionário, 4 adotantes (três aprovados, entre eles a conta do professor, e um pendente), 15 animais e algumas adoções, uma recusa e uma devolução antigas para os indicadores terem dados. As datas são relativas a `now()`, então a demo parece recente em qualquer dia. O admin vem do `.env`. Os animais não têm foto: o card mostra um desenho da espécie (fotos de terceiros teriam direitos autorais e dependeriam de internet).
 - As credenciais da demo ficam no `.env.example` e no `README.md`. São valores de teste, não senhas reais.
 
 ### 12.2 Roteiro (cerca de 10 minutos)

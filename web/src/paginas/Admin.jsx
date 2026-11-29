@@ -25,7 +25,7 @@ function Indicadores() {
       <div className="grade indicadores" data-cy="indicadores">
         <Cartao titulo="Taxa de adoção" valor={porcentagem(ind.taxa_adocao)} barra={ind.taxa_adocao}
           detalhe={`${ind.adocoes} de ${ind.entradas_encerradas} saídas foram adoções`} />
-        <Cartao titulo="Tempo até a adoção" valor={`${ind.tempo_medio_adocao_dias.toFixed(1)} dias`}
+        <Cartao titulo="Tempo até a adoção" valor={`${ind.tempo_medio_adocao_dias.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} dias`}
           detalhe="média entre a entrada e a adoção" />
         <Cartao titulo="Taxa de devolução" valor={porcentagem(ind.taxa_devolucao)} barra={ind.taxa_devolucao} ruim
           detalhe={`${ind.devolucoes} devolução(ões) em ${ind.adocoes} adoções`} />

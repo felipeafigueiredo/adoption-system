@@ -31,7 +31,7 @@ A primeira subida demora alguns minutos (baixa as imagens e compila). Depois, ab
 | API (direto, para testes) | http://localhost:8080/api |
 | Banco (só para os testes) | localhost:5440 |
 
-O banco já sobe com dados de demonstração (`db/seed.sql`): 15 animais, 3 adotantes, pedidos, adoções e uma devolução.
+O banco já sobe com dados de demonstração (`db/seed.sql`): 15 animais, 4 adotantes (um deles é a conta do professor), pedidos, adoções e uma devolução.
 
 ### Contas de demonstração
 
@@ -44,6 +44,7 @@ Valores de **teste**, públicos, só para a apresentação. Nunca use em um sist
 | Adotante (triagem aprovada) | `maria@demo.local` | `adotante-demo-123` | Pedir um animal do catálogo, ver as adoções dela |
 | Adotante (triagem pendente) | `joao@demo.local` | `adotante-demo-123` | Pedido em análise; a triagem barra a aprovação |
 | Adotante (triagem aprovada) | `carla@demo.local` | `adotante-demo-123` | Histórico com adoção |
+| Adotante (triagem aprovada) | `professor@demo.local` | `12345678` | Conta para a avaliação: cadastro completo, pronta para pedir um animal do catálogo |
 
 A conta de administrador é criada pela API na primeira subida, a partir do `.env`.
 

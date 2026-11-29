@@ -33,7 +33,7 @@ export function FotoAnimal({ animal }) {
   if (animal.foto_url) {
     return <img className="foto" src={animal.foto_url} alt={`Foto de ${animal.nome || 'animal'}`} />
   }
-  const cores = ['#fde68a', '#bfdbfe', '#fbcfe8', '#bbf7d0', '#ddd6fe', '#fed7aa']
+  const cores = ['#efe5d6', '#e1ebe5', '#ede2e4', '#e0e7ef', '#ece6d7', '#e6e2ee']
   return (
     <div className="foto sem-foto" style={{ background: cores[animal.id % cores.length] }} aria-hidden="true">
       {animal.especie === 'gato' ? '🐱' : '🐶'}

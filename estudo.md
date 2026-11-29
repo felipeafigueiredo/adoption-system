@@ -1164,7 +1164,7 @@ Cada decisão tem o **contexto**, a **escolha**, as **alternativas** considerada
 - **Motivo:** fotos tiradas da internet teriam direitos autorais e dependeriam de conexão no dia da apresentação. A CSP aceita imagens `https:`, então uma URL de foto cadastrada pela equipe aparece normalmente.
 
 ### D35: `seed.sql` com datas relativas e sem admin
-- **Escolha:** o [db/seed.sql](db/seed.sql) cria 1 funcionário, 3 adotantes, 15 animais, 16 entradas, 6 pedidos, 4 adoções e 1 devolução. As datas são `now() - interval '40 days'`, não datas fixas. Os IDs são fixos e, no fim, `setval` acerta os contadores. O admin **não** está no seed.
+- **Escolha:** o [db/seed.sql](db/seed.sql) cria 1 funcionário, 4 adotantes (incluindo a conta do professor, `professor@demo.local`), 15 animais, 16 entradas, 6 pedidos, 4 adoções e 1 devolução. As datas são `now() - interval '40 days'`, não datas fixas. Os IDs são fixos e, no fim, `setval` acerta os contadores. O admin **não** está no seed.
 - **Motivo:** com datas relativas, a demo parece recente em qualquer dia. Com IDs fixos, o seed referencia "o animal 3" sem consultas. Sem o `setval`, o próximo `INSERT` tentaria o id 1 e daria conflito. O admin continua vindo do `.env` (D11).
 - **Os números batem:** depois do seed, os indicadores mostram taxa de adoção 80%, devolução 25% e, para cães, 9 entradas com 1 reentrada. Conferidos com `curl` contra o que o seed tem.
 - **As senhas do seed** (`func-demo-123`, `adotante-demo-123`) são de teste e públicas, como as do `.env.example`. Os hashes bcrypt estão no arquivo; as senhas aparecem só em comentário, para a demo.
@@ -1187,6 +1187,16 @@ Cada decisão tem o **contexto**, a **escolha**, as **alternativas** considerada
 - **Escolha:** o sistema passou a se chamar **Adote Pet**. Entraram as páginas públicas `/sobre` (um parágrafo de apresentação) e `/contato` (telefone, e-mail, endereço em Natal/RN e horário).
 - **Dados fictícios de propósito:** o e-mail usa o domínio `.local` (o mesmo das contas de demonstração), que não existe na internet; os telefones têm final `0000`; a rua é a mesma `Rua do Abrigo, 100` do `.env.example`. A página avisa que os dados são fictícios. Assim ninguém confunde o trabalho com uma organização real.
 - **O que não mudou:** os e-mails das contas de demonstração (`admin@abrigo.local` etc.). Mudá-los exigiria mexer no `seed.sql`, no `.env.example`, no CI e nos testes, sem ganho para a avaliação.
+
+### D40: Conta de adotante para o professor no seed
+- **Escolha:** `professor@demo.local` / `12345678`, adotante com triagem **aprovada**, cadastro completo (CPF de teste válido) e nenhum pedido. Está no [db/seed.sql](db/seed.sql) e no README.
+- **Motivo:** quem avalia entra e já consegue pedir um animal, sem esperar a equipe aprovar a triagem. O hash da senha foi gerado pela própria API (cadastrando a conta no sistema e lendo o hash do banco), e não escrito à mão (erro E07).
+- **Cuidado:** se o cadastro for alterado na "Minha área", a triagem volta para pendente (RN15). É a regra do sistema funcionando, não um defeito.
+
+### D41: Visual novo sem fontes da internet
+- **Escolha:** a folha de estilo foi reescrita com **tokens** no `:root` (cores, raios, sombras) e as telas só usam as variáveis. Paleta verde-escura com fundo creme, cantos arredondados, sombras suaves, selos de status com um ponto colorido, menu fixo translúcido, cabeçalho de boas-vindas no catálogo e rodapé.
+- **Fonte:** a do sistema (Segoe UI Variable no Windows, San Francisco no Mac). Uma fonte do Google Fonts seria barrada pela própria CSP (`default-src 'self'`) e dependeria de internet na apresentação.
+- **Nada de lógica mudou:** as classes CSS são as mesmas, então telas e testes Cypress continuam iguais.
 
 *(Novas decisões serão registradas aqui.)*
 
@@ -1713,6 +1723,7 @@ Contas de demonstração (valores de teste, públicos):
 | Funcionário | `funcionario@abrigo.local` | `func-demo-123` |
 | Adotante, triagem aprovada | `maria@demo.local` ou `carla@demo.local` | `adotante-demo-123` |
 | Adotante, triagem pendente, mora em apartamento | `joao@demo.local` | `adotante-demo-123` |
+| Adotante, triagem aprovada, sem histórico (conta do professor) | `professor@demo.local` | `12345678` |
 
 **Rodar em outra máquina** (ex.: o computador de um colega): instalar o Docker Desktop, `git clone` do repositório e os mesmos comandos acima. Não precisa de Go nem de Node.
 
@@ -1938,7 +1949,7 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 
 **Problemas que apareceram:** arquivo `.js` com JSX (E14); a imagem do Cypress demorando muito a baixar numa conexão lenta (E15); material do professor publicado no GitHub (E16); 2 testes E2E falhando no primeiro CI por causa de uma função removida no Cypress 16 (E17); depois de alguém sair, a próxima pessoa caía numa página que não era dela (E18). O CI também passou a usar as versões 7 das ações do GitHub (`checkout`, `setup-go`, `setup-node`, `upload-artifact`), que rodam em Node 24; as versões antigas usavam Node 20, descontinuado.
 
-**Decisões novas:** D30 a D39.
+**Decisões novas:** D30 a D41.
 
 **Ajustes pedidos depois da primeira versão:**
 - O sistema passou a se chamar **Adote Pet** (menu, título da aba e documentos).
@@ -1946,7 +1957,11 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 - Clicar num animal do catálogo abre um painel lateral com todos os detalhes e o botão "Quero adotar" no fim (D38, seção 5.10). O teste Cypress do fluxo de adoção foi ajustado para usar o painel.
 - Conferido no navegador: o painel abre para visitante (com o convite para criar conta) e para adotante (com o botão), fecha com Esc, o pedido funciona, e o erro da API aparece dentro do painel.
 
-**Próximo passo:** ensaiar a demonstração (seção 9.7) e subir o repositório para o GitHub, para o CI rodar pela primeira vez.
+**Depois da publicação no GitHub:**
+- O primeiro CI completo achou 2 problemas reais, corrigidos (E17 e E18). Com eles, o pipeline ficou **todo verde, com os 5 testes Cypress passando**.
+- Conta do professor no seed (D40) e visual novo do site (D41).
+
+**Próximo passo:** ensaiar a demonstração (seção 9.7) com a apresentação em `apresentacao/`.
 
 ---
 

@@ -43,7 +43,11 @@ export default function Catalogo() {
 
   return (
     <section>
-      <h1>Animais para adoção</h1>
+      <div className="destaque-topo">
+        <span className="rotulo-topo">Adoção responsável</span>
+        <h1>Encontre um novo melhor amigo</h1>
+        <p>Cães e gatos que já foram cuidados, vacinados e estão prontos para um lar. Clique em um animal para conhecê-lo.</p>
+      </div>
       <div className="barra">
         <label>
           Espécie{' '}

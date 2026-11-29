@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useSessao } from './sessao.jsx'
 import Menu from './componentes/Menu.jsx'
 import Catalogo from './paginas/Catalogo.jsx'
@@ -47,6 +47,16 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
+      <footer className="rodape">
+        <div className="rodape-dentro">
+          <span><strong>Adote Pet</strong> · unindo pets a pessoas que os amam · Natal, RN</span>
+          <nav>
+            <Link to="/">Catálogo</Link>
+            <Link to="/sobre">Sobre nós</Link>
+            <Link to="/contato">Contato</Link>
+          </nav>
+        </div>
+      </footer>
     </>
   )
 }
