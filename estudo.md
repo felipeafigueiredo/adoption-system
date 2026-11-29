@@ -71,7 +71,7 @@
 
 ### 2.1 De onde vieram os requisitos
 
-O professor forneceu a pasta `docs-especificacao/` com:
+O professor forneceu a pasta `docs-especificacao/` (ela fica só no computador e não vai para o GitHub, erro E16) com:
 
 | Arquivo | O que ensina |
 |---|---|
@@ -1316,6 +1316,20 @@ O tutorial `web-service-gin` é didático e não foi feito para produção. Prob
 - **O que fazer:** baixar a imagem antes, com calma (`docker pull cypress/included:16.4.0`). Ela fica guardada, e as próximas execuções começam na hora. No CI isso não é problema: os servidores do GitHub baixam em segundos.
 - **Lição:** "funciona na minha máquina" também depende da rede. No dia da apresentação, tudo precisa estar baixado antes.
 
+### E16: Material do professor publicado no GitHub
+- **Como apareceu:** o repositório foi publicado no GitHub como público. A pasta `docs-especificacao/` (slides, requisitos e tutorial do professor) estava no commit da semana 1, então foi junto, visível para qualquer pessoa.
+- **Por que apagar num commit novo não basta:** o Git guarda o histórico inteiro. Um commit que apaga a pasta tira ela da versão atual, mas qualquer pessoa abre o commit antigo e baixa os arquivos.
+- **Correção:**
+  1. Reescrever o histórico, tirando a pasta de **todos** os commits:
+     ```bash
+     git filter-branch --index-filter 'git rm -r --cached --ignore-unmatch docs-especificacao' -- main
+     ```
+     O `--cached` tira do Git, não do disco. Mesmo assim, ao trocar para a versão nova, o Git apagou a pasta do disco (ela era rastreada antes e deixou de ser). Ela foi restaurada do commit antigo com `git restore --source=<commit antigo> --worktree -- docs-especificacao`, e cada arquivo foi conferido pelo hash. Antes de tudo, foi feita uma cópia do histórico com `git bundle`.
+  2. Pôr `docs-especificacao/` no `.gitignore`, para não voltar.
+  3. Apagar o repositório no GitHub e criar de novo, com o histórico limpo. Só sobrescrever com `git push --force` não basta: o GitHub ainda deixa abrir os commits antigos por um tempo, para quem tiver o link.
+- **Efeito colateral:** todos os commits ganharam códigos (hashes) novos, porque o hash depende do conteúdo. O diário foi atualizado.
+- **Lição:** antes do primeiro `git push`, conferir o que vai junto (`git ls-files`). O que é público na internet não volta a ser privado; o melhor é nunca publicar.
+
 *(Novos erros serão registrados aqui.)*
 
 ---
@@ -1843,7 +1857,7 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 
 **Números:** cobertura total de 92%; imagem da API construída a partir de `scratch`; `govulncheck` sem vulnerabilidades.
 
-**Primeiro commit:** `2743388 Semana 1: fundação, autenticação, Docker e CI` (45 arquivos). Antes dele, foram removidos um arquivo de cobertura perdido (E08) e criado o `.gitattributes` (E09). O material do professor (`docs-especificacao/`) entrou no repositório.
+**Primeiro commit:** `ff48e94 Semana 1: fundação, autenticação, Docker e CI`. Antes dele, foram removidos um arquivo de cobertura perdido (E08) e criado o `.gitattributes` (E09). O material do professor (`docs-especificacao/`) entrou nesse commit e depois foi tirado de todo o histórico (E16).
 
 **Próximo passo:** semana 2 (animais, entradas, desfechos, procedimentos, máquina de estados com TDD).
 
@@ -1867,7 +1881,7 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 
 **Próximo passo:** semana 3 (adotantes, triagem com Strategy, pedidos, adoção e devolução com Façade e Observer, indicadores).
 
-**Commit:** `3f67eb7 Semana 2: animais, entradas, desfechos e procedimentos`.
+**Commit:** `db9881d Semana 2: animais, entradas, desfechos e procedimentos`.
 
 ### 29/11/2026: Semana 3, adoção, triagem e indicadores
 **O que foi feito, em ordem:**
@@ -1890,7 +1904,7 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 
 **Próximo passo:** semana 4 (front em React, Cypress, `seed.sql` com dados de demonstração, `docs/padroes.md`, ensaio da demonstração).
 
-**Commit:** `05ac106 Semana 3`.
+**Commit:** `0287c9c Semana 3`.
 
 ### 29/11/2026: Semana 4, front-end, dados de demonstração e testes E2E
 **O que foi feito, em ordem:**
@@ -2108,6 +2122,7 @@ Tente responder sem olhar. As respostas estão nas seções indicadas.
 17au. Como o catálogo abre e fecha o painel lateral sem trocar de página? Por que ele não precisa chamar a API de novo? *(5.10, D38)*
 17av. Que cuidados de acessibilidade uma janela por cima da página precisa ter? *(5.10)*
 17aw. Por que os dados de contato usam o domínio `.local`? *(D39)*
+17ax. Um arquivo foi publicado no GitHub por engano. Por que um commit apagando o arquivo não resolve? O que resolve? *(E16)*
 
 **CI e testes**
 18. O que é integração contínua e que problema ela resolve? *(5.6)*

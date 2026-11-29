@@ -1,6 +1,9 @@
 # Segredos e configuração local
 .env
 
+# Material da disciplina: fica só no computador, não vai para o GitHub (erro E16)
+docs-especificacao/
+
 # Go
 api/coverage
 api/coverage.out

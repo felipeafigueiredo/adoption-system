@@ -4,7 +4,7 @@ Projeto de avaliação da disciplina de Engenharia de Software.
 
 > **Premissa do projeto.** O sistema é um trabalho de graduação que será demonstrado em sala. Ele precisa atender a todos os pontos da especificação e aos critérios do professor, ser funcional e simples. Não é um sistema de produção, então evitamos complexidade que não rende nota. A exceção é a segurança: ela faz o básico, mas bem feito.
 
-Este plano cobre o projeto do zero até os testes. Ele se baseia no material em `docs-especificacao/`:
+Este plano cobre o projeto do zero até os testes. Ele se baseia no material em `docs-especificacao/` (pasta que fica só no computador, fora do repositório):
 
 | Material | O que usamos dele |
 |---|---|
