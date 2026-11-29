@@ -33,12 +33,45 @@ services:
       FRONT_ORIGIN: ${FRONT_ORIGIN}
       ENDERECO_ABRIGO: ${ENDERECO_ABRIGO}
       FEATURE_INDICADORES: ${FEATURE_INDICADORES}
+      # Só o nginx do front (IP fixo abaixo) pode informar o IP do cliente.
+      TRUSTED_PROXIES: 172.28.0.10
       GIN_MODE: release
     depends_on:
       db:
         condition: service_healthy                 # só sobe quando o banco responde
     ports:
+      # Publicada só para testes com curl. O navegador usa a porta 3000 (nginx).
       - "127.0.0.1:8080:8080"
+
+  web:
+    build: ./web
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:3000:80"
+    networks:
+      default:
+        ipv4_address: 172.28.0.10                  # IP fixo: é o único proxy confiável da API
+
+  # Testes E2E. Não sobe com "up"; roda com:
+  #   docker compose --profile e2e run --rm e2e
+  e2e:
+    image: cypress/included:16.4.0
+    profiles: ["e2e"]
+    depends_on:
+      - web
+    working_dir: /e2e
+    environment:
+      CYPRESS_baseUrl: http://web
+    volumes:
+      - ./web/cypress:/e2e/cypress
+      - ./web/cypress.config.cjs:/e2e/cypress.config.cjs:ro
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
 
 volumes:
   dados-pg:

@@ -1,4 +1,4 @@
-# Plano do Projeto: Sistema de Gerenciamento de Adoção de Pets
+# Plano do Projeto: Adote Pet, sistema de adoção de pets
 
 Projeto de avaliação da disciplina de Engenharia de Software.
 
@@ -201,9 +201,9 @@ Cada indicador é uma consulta SQL.
 | Acesso a dados | `database/sql` + driver `pgx`, SQL escrito à mão | Simples e fácil de explicar |
 | Esquema do banco | `db/init.sql` + `db/seed.sql`, rodados pelo Postgres na primeira subida | Sem ferramenta de migração |
 | Front-end | React + Vite, em JavaScript | SPA leve |
-| Gráficos | Recharts | |
+| Gráficos | Barras em CSS puro (sem biblioteca) | Quatro indicadores não justificam uma dependência a mais |
 | Testes backend | `testing` + `testify` + `httptest` | |
-| Testes E2E | Cypress com seletores `data-cy` | Mesma ferramenta dos slides |
+| Testes E2E | Cypress com seletores `data-cy`, rodando na imagem oficial `cypress/included` | Mesma ferramenta dos slides; não precisa instalar nada além do Docker |
 | Contêineres | Docker multi-stage + Docker Compose | Slides de DevOps |
 | CI | GitHub Actions | |
 
@@ -244,8 +244,9 @@ adoption-system/
 │   ├── init.sql
 │   └── seed.sql
 ├── web/
-│   ├── src/ (pages, components, api.js, auth.js)
+│   ├── src/ (paginas/, componentes/, api.js, sessao.jsx, rotulos.jsx)
 │   ├── cypress/e2e/
+│   ├── cypress.config.cjs
 │   ├── Dockerfile
 │   ├── nginx.conf
 │   └── package.json
@@ -391,7 +392,10 @@ Esta parte faz o básico de segurança bem feito. O tutorial é o ponto de parti
 - Mesma mensagem para e-mail inexistente e senha errada ("credenciais inválidas"), para não revelar quais e-mails existem.
 - Limite simples de tentativas de login: 5 por minuto por IP, contado em memória, com resposta 429.
 - CORS liberado só para a origem do front.
-- O seed cria o admin com a senha vinda da variável `ADMIN_PASSWORD`, nunca escrita no código.
+- A API cria o admin na primeira subida com a senha vinda da variável `ADMIN_PASSWORD`, nunca escrita no código. O `seed.sql` não cria admin.
+- O nginx do front manda cabeçalhos de segurança (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Content-Security-Policy`) e esconde a versão (`server_tokens off`).
+- O nginx sobrescreve `X-Forwarded-For` com o IP real da conexão, e a API só confia nesse cabeçalho quando ele vem do IP fixo do nginx (`TRUSTED_PROXIES`). Assim o limite de login não é burlado com um cabeçalho falso.
+- O token fica no `sessionStorage`: some ao fechar a aba.
 - `.env` no `.gitignore`; só o `.env.example` vai para o repositório.
 - Consultas SQL sempre com parâmetros (`$1`, `$2`), nunca concatenando texto, para evitar SQL injection.
 - O `senha_hash` nunca sai em nenhuma resposta da API.
@@ -429,7 +433,7 @@ Dois ajustes em relação ao tutorial:
 
 ### 7.2 Dockerfile do front
 
-Estágio `node:22-alpine` para `npm ci && npm run build`; estágio final `nginx:1.27-alpine` servindo os arquivos estáticos e repassando `/api` para o serviço `api`.
+Estágio `node:24-alpine` para `npm ci && npm run build`; estágio final `nginx:1.28-alpine` servindo os arquivos estáticos e repassando `/api` para o serviço `api`. Front e API ficam na mesma origem (`localhost:3000`), então o navegador não precisa de CORS. Qualquer rota desconhecida devolve `index.html` (o React Router decide a tela).
 
 ### 7.3 docker-compose.yml
 
@@ -437,7 +441,8 @@ Estágio `node:22-alpine` para `npm ci && npm run build`; estágio final `nginx:
 |---|---|---|---|
 | `db` | `postgres:16-alpine` | `127.0.0.1:5440:5432` (só para os testes de integração locais) | Volume `dados-pg`; `db/` montada em `/docker-entrypoint-initdb.d` para criar o banco de teste, as tabelas e o seed; `healthcheck` com `pg_isready` |
 | `api` | build `./api` | `127.0.0.1:8080:8080` | `depends_on: db (healthy)` |
-| `web` | build `./web` | `127.0.0.1:3000:80` | |
+| `web` | build `./web` | `127.0.0.1:3000:80` | IP fixo `172.28.0.10` na rede do Compose (o proxy confiável da API) |
+| `e2e` | `cypress/included:16.4.0` | nenhuma | Só sobe com `--profile e2e`; acessa o front em `http://web` |
 
 O volume `dados-pg` faz os dados sobreviverem a `docker compose down`. Eles só somem com `docker compose down -v`, que também é o jeito de recriar o banco do zero quando o `init.sql` mudar.
 
@@ -494,7 +499,7 @@ Cypress contra o `docker compose` completo, com seletores `data-cy` como nos sli
 |---|---|
 | Fluxo de adoção | Funcionário cadastra animal → adotante se registra e preenche cadastro → funcionário aprova triagem → adotante pede adoção → funcionário aprova → animal aparece como adotado |
 | Devolução | Funcionário registra devolução com motivo → animal volta a disponível com nova entrada |
-| Autorização na tela | Adotante tenta abrir uma página de funcionário e é redirecionado |
+| Autorização | Visitante vai para o login; adotante tenta abrir uma página de funcionário e é redirecionado; a API responde 401/403 mesmo pulando a tela |
 
 Para evitar testes flaky: nada de espera fixa (`sleep`), usar as esperas automáticas do Cypress, criar os dados de cada teste pela API.
 
@@ -523,8 +528,8 @@ Roda em todo push e pull request para `main`.
 | Job | Passos | Falha se |
 |---|---|---|
 | `backend` | `gofmt -l`, `go vet`, `govulncheck`; Postgres como serviço; `go test ./... -coverprofile`; checagem de cobertura ≥ 60% | Lint, vulnerabilidade conhecida, teste ou cobertura |
-| `frontend` | `npm ci`, `npm run build` | Build falha |
-| `e2e` (depois dos dois) | `docker compose up -d --build`, espera `/api/health`, roda Cypress, guarda vídeos e prints como artefatos | Algum cenário E2E falha |
+| `frontend` | `npm ci`, `npm audit --omit=dev --audit-level=high`, `npm run build` | Vulnerabilidade alta ou build falha |
+| `e2e` (depois dos dois) | `docker compose up -d --build`, espera `/api/health` pelo nginx, roda `docker compose --profile e2e run --rm e2e`, guarda vídeos e prints como artefatos | Algum cenário E2E falha |
 
 Badge do CI no `README.md`.
 
@@ -536,13 +541,15 @@ Badge do CI no `README.md`.
 
 | Tela | Rota | Papel | Conteúdo |
 |---|---|---|---|
-| Catálogo | `/` | todos | Cards com foto, nome, espécie e idade (com "aprox." quando estimada); filtro por espécie; botão "Quero adotar" para adotante |
+| Catálogo | `/` | todos | Cards com foto (ou um desenho da espécie quando não há foto), nome, espécie e idade (com "aprox." quando estimada); filtro por espécie. Clicar num animal abre um painel lateral com todos os detalhes e, no fim, o botão "Quero adotar" (para adotante) |
+| Sobre nós | `/sobre` | todos | Parágrafo de apresentação do abrigo (texto fictício) |
+| Contato | `/contato` | todos | Telefone, e-mail, endereço em Natal/RN e horário de visitas (dados fictícios) |
 | Login e cadastro | `/login`, `/registrar` | visitante | |
 | Minha área | `/minha-area` | adotante | Formulário de cadastro, status da triagem, meus pedidos e adoções |
 | Animais | `/abrigo/animais` | funcionário, admin | Lista com status; formulário de animal e entrada (origem em lista, saúde obrigatória, CEP separado, "data estimada"); detalhe com histórico de entradas, procedimentos e desfecho |
 | Pedidos | `/abrigo/pedidos` | funcionário, admin | Aprovar ou recusar, ver resultado da triagem |
 | Adotantes e adoções | `/abrigo/adotantes` | funcionário, admin | Aprovar triagem, ver adoções, registrar devolução com motivo |
-| Painel | `/admin` | admin | Quatro indicadores com gráficos e criação de funcionário |
+| Painel | `/admin` | admin | Quatro indicadores (cartões e barras de reentrada por espécie) e criação de funcionário |
 
 ### 10.2 Decisões
 
@@ -571,7 +578,7 @@ Quatro semanas. Se o prazo for outro, a ordem continua a mesma.
 ### 12.1 Preparação
 
 - `docker compose up -d --build` testado antes em outra máquina ou com `down -v`.
-- O `seed.sql` cria: 1 admin, 1 funcionário, 2 adotantes (um aprovado, um pendente), cerca de 15 animais com fotos e algumas adoções e devoluções antigas para os gráficos terem dados.
+- O `seed.sql` cria: 1 funcionário, 3 adotantes (dois aprovados, um pendente), 15 animais e algumas adoções, uma recusa e uma devolução antigas para os indicadores terem dados. As datas são relativas a `now()`, então a demo parece recente em qualquer dia. O admin vem do `.env`. Os animais não têm foto: o card mostra um desenho da espécie (fotos de terceiros teriam direitos autorais e dependeriam de internet).
 - As credenciais da demo ficam no `.env.example` e no `README.md`. São valores de teste, não senhas reais.
 
 ### 12.2 Roteiro (cerca de 10 minutos)

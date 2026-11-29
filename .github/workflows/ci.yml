@@ -74,10 +74,34 @@ jobs:
           name: cobertura
           path: api/coverage.html
 
-  docker:
-    name: Sistema no Docker Compose
+  frontend:
+    name: Front-end (build)
     runs-on: ubuntu-latest
-    needs: backend
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Instalar dependências (exatamente as do package-lock.json)
+        run: npm ci
+
+      - name: Vulnerabilidades conhecidas (npm audit)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Build
+        run: npm run build
+
+  e2e:
+    name: Sistema completo (Docker Compose + Cypress)
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
     steps:
       - uses: actions/checkout@v4
 
@@ -87,10 +111,10 @@ jobs:
       - name: Subir os contêineres
         run: docker compose up -d --build
 
-      - name: Esperar a API responder
+      - name: Esperar o sistema responder (pelo nginx do front)
         run: |
           for i in $(seq 1 30); do
-            if curl -fs http://localhost:8080/api/health; then echo; exit 0; fi
+            if curl -fs http://localhost:3000/api/health; then echo; exit 0; fi
             sleep 2
           done
           docker compose logs; exit 1
@@ -105,6 +129,19 @@ jobs:
         run: |
           codigo=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/auth/eu)
           test "$codigo" = "401"
+
+      - name: Testes E2E (Cypress)
+        run: docker compose --profile e2e run --rm e2e
+
+      - name: Vídeos e prints do Cypress
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cypress
+          path: |
+            web/cypress/videos
+            web/cypress/screenshots
+          if-no-files-found: ignore
 
       - name: Logs em caso de falha
         if: failure()

@@ -1,16 +1,17 @@
-# Guia de Estudo: Sistema de Gerenciamento de Adoção de Pets
+# Guia de Estudo: Adote Pet, sistema de adoção de pets
 
 > **Para que serve este documento.** Ele explica tudo o que foi feito no projeto: o que o sistema faz, como foi planejado, quais ferramentas foram usadas e por quê, os conceitos por trás de cada parte, os erros que apareceram e as decisões tomadas. A ideia é que você consiga estudar e entender o sistema inteiro lendo só este arquivo.
 >
 > **Como ler.** Siga a ordem das seções na primeira leitura. Depois use o índice para revisar um assunto específico. Cada conceito tem três partes: **o que é**, **por que importa** e **onde aparece no projeto**.
 >
-> **Estado atual do projeto:** semanas 1, 2 e 3 concluídas. A API está completa.
+> **Estado atual do projeto:** as quatro semanas foram implementadas. O sistema está completo: API, front, dados de demonstração, testes e CI.
 > - Semana 1: Docker Compose com Postgres e API, esquema do banco, cadastro, login com JWT, permissões por papel, limite de tentativas de login, CI.
 > - Semana 2: animais, entradas e reentradas, desfechos, procedimentos de saúde, máquina de estados do status (feita com TDD), catálogo público.
 > - Semana 3: cadastro de adotante, triagem (Strategy, com TDD), pedidos, aprovação e recusa, devolução (Façade e Observer), indicadores com feature flag.
+> - Semana 4: front em React servido pelo nginx, dados de demonstração (`db/seed.sql`), três cenários Cypress, CI com front e E2E, `docs/padroes.md`.
 > - Testes de unidade, do router e de integração; cobertura total de 90%.
 >
-> Próximo: semana 4 (front em React, testes Cypress, dados de demonstração, `docs/padroes.md`, ensaio da demo).
+> Próximo: ensaiar a demonstração (seção 9.7) e subir o repositório para o GitHub, para o CI rodar.
 >
 > **Premissa:** é um trabalho de graduação, demonstrado em sala. Precisa atender a toda a especificação e aos critérios do professor, ser funcional e simples. Não é um sistema de produção. A exceção é a segurança, que faz o básico bem feito.
 > Este documento é atualizado a cada etapa. O [Diário do projeto](#10-diário-do-projeto) mostra o que mudou e quando.
@@ -174,12 +175,14 @@ Uma funcionalidade só conta como pronta quando tem testes passando, respeita as
 | **database/sql + pgx** | Go falar com o Postgres | `database/sql` é da biblioteca padrão; `pgx` é o driver. O SQL é escrito à mão, o que deixa claro o que vai ao banco |
 | **init.sql / seed.sql** | Criar as tabelas e os dados iniciais | O Postgres roda esses arquivos sozinho na primeira vez que sobe. Sem ferramenta extra |
 | **React + Vite** (JavaScript) | Front-end | React é o mais usado; Vite é rápido. JavaScript puro em vez de TypeScript para manter simples |
-| **Recharts** | Gráficos do painel | Simples de usar com React |
+| **Barras em CSS** | "Gráfico" de reentrada no painel | Planejado com Recharts; quatro números não justificam uma biblioteca (D33) |
+| **React Router** | Trocar de tela sem recarregar a página | Biblioteca padrão de rotas do React |
+| **nginx** | Servir o front e repassar `/api` para a API | Servidor web leve; a imagem oficial é pequena |
 | **Docker / Docker Compose** | Empacotar e subir o sistema | Conteúdo dos slides; vale 10% |
 | **GitHub Actions** | Rodar o CI | Gratuito para repositórios no GitHub e configurado em um arquivo YAML |
 | **testing + testify + httptest** | Testes em Go | `testing` é nativo; `testify` deixa os asserts mais legíveis; `httptest` simula requisições HTTP sem abrir porta |
 | **govulncheck** | Procurar vulnerabilidades conhecidas nas dependências Go | Ferramenta oficial do Go; roda no CI em segundos |
-| **Cypress** | Testes ponta a ponta no navegador | É a ferramenta usada nos slides de testes |
+| **Cypress** | Testes ponta a ponta no navegador | É a ferramenta usada nos slides de testes. Roda na imagem oficial `cypress/included`, sem instalar nada (D36) |
 
 **Versões em uso** (semana 1):
 
@@ -286,6 +289,10 @@ Mesmo sendo um trabalho de aula, a segurança não foi enxugada (decisão [D09](
 | Regra de dono no service | Adotante ler pedidos e adoções de outro adotante |
 | DTO sem campos protegidos (`status_triagem`) | Atribuição em massa: o adotante se autoaprovar na triagem |
 | CPF validado e único | Cadastros falsos ou duplicados |
+| nginx reescreve `X-Forwarded-For` e a API só confia no IP do nginx | Burlar o limite de login inventando um IP por tentativa |
+| Cabeçalhos de segurança no nginx (CSP, `X-Frame-Options`, `nosniff`) | Script injetado rodar na página; o site ser embutido em outro para enganar cliques |
+| Token no `sessionStorage` | Sessão continuar aberta depois de fechar a aba (demo no computador de outra pessoa) |
+| Feature flag que remove a rota | Funcionalidade desligada ainda acessível pela API |
 
 #### Ataque de tempo (timing attack) no login
 - **O problema:** conferir uma senha com bcrypt leva cerca de 0,25 s. Se o e-mail não existe e a API responde na hora, sem rodar o bcrypt, um atacante mede o tempo e descobre quais e-mails têm conta: resposta lenta quer dizer que o e-mail existe.
@@ -314,7 +321,35 @@ Mesmo sendo um trabalho de aula, a segurança não foi enxugada (decisão [D09](
 #### Proxies confiáveis e o IP do cliente
 - O limite de tentativas conta falhas **por IP**. Só que existe um cabeçalho HTTP, `X-Forwarded-For`, que os proxies usam para dizer "o cliente original era este IP".
 - Se a API acreditasse nesse cabeçalho vindo de qualquer um, o atacante poderia inventar um IP novo a cada tentativa e nunca ser bloqueado.
-- Por isso o router chama `SetTrustedProxies` com uma lista vazia por padrão: só acredita no cabeçalho se ele vier de um proxy configurado em `TRUSTED_PROXIES`. Isso vai importar na semana 4, quando o nginx do front ficar na frente da API.
+- Por isso o router chama `SetTrustedProxies` com uma lista vazia por padrão: só acredita no cabeçalho se ele vier de um proxy configurado em `TRUSTED_PROXIES`.
+- **Na semana 4** o nginx do front ficou na frente da API, e foram precisas duas peças juntas (D31):
+  1. O nginx **sobrescreve** o cabeçalho com o IP real da conexão: `proxy_set_header X-Forwarded-For $remote_addr;`. O que o navegador mandou é jogado fora.
+  2. O nginx tem um **IP fixo** na rede do Compose (`172.28.0.10`), e a API recebe `TRUSTED_PROXIES=172.28.0.10`. Ela só aceita o cabeçalho vindo dali.
+- **Como foi testado:** 6 logins errados seguidos pelo nginx, cada um com um `X-Forwarded-For` inventado diferente. O sexto recebeu 429 mesmo assim.
+- **Por que as duas peças:** só a 1 não bastaria se a API confiasse em qualquer um (alguém falando direto com a porta 8080 mandaria o cabeçalho falso). Só a 2 não bastaria se o nginx apenas *acrescentasse* o IP ao que o cliente mandou (a API poderia ler o valor inventado).
+
+#### Cabeçalhos de segurança do nginx
+Quem serve o front é o nginx ([web/nginx.conf](web/nginx.conf)). Ele acrescenta em toda resposta:
+
+| Cabeçalho | O que diz ao navegador | Ataque que dificulta |
+|---|---|---|
+| `Content-Security-Policy: default-src 'self'; img-src 'self' https: data:; frame-ancestors 'none'` | Só rode scripts e estilos vindos deste mesmo site; imagens podem vir de HTTPS; ninguém pode me embutir num `<iframe>` | XSS: mesmo que alguém consiga injetar um `<script src="site-do-atacante">`, o navegador recusa |
+| `X-Frame-Options: DENY` | Não me mostre dentro de um `<iframe>` (versão antiga do `frame-ancestors`) | *Clickjacking*: um site falso põe o nosso por baixo, invisível, e engana o clique |
+| `X-Content-Type-Options: nosniff` | Confie no tipo de arquivo que eu informei, não adivinhe | Um arquivo de texto ser executado como script |
+| `Referrer-Policy: strict-origin-when-cross-origin` | Ao sair para outro site, conte só o domínio, não a URL inteira | Vazar dados que estejam na URL |
+| `server_tokens off` | (não manda a versão do nginx) | Atacante saber qual versão procurar em listas de falhas |
+
+- **Como conferir:** `curl -sI http://localhost:3000/` mostra os cabeçalhos.
+- **Por que o React ajuda:** o React escapa todo texto que coloca na tela. Se um adotante cadastrar o nome `<script>alert(1)</script>`, aparece o texto, não roda nada. A CSP é a segunda barreira, para o caso de a primeira falhar.
+
+#### Onde guardar o token no navegador
+| Lugar | Vantagem | Problema |
+|---|---|---|
+| `localStorage` | Sobrevive ao fechar o navegador | A sessão fica aberta para sempre no computador; qualquer script da página lê |
+| `sessionStorage` (**escolhido**) | Some ao fechar a aba | Qualquer script da página também lê |
+| Cookie `HttpOnly` | Script nenhum lê | Exige proteção contra CSRF e mudar a API para ler cookies |
+
+A escolha (D32) é o meio-termo simples: o risco de "script lendo o token" é reduzido pela CSP e pelo escape do React, e o token vence em 1 hora de qualquer jeito.
 
 #### SQL injection
 - **O que é:** quando o texto digitado pelo usuário é colado direto numa consulta SQL, ele pode virar comando. Exemplo: `"SELECT * FROM usuario WHERE email = '" + email + "'"` com o e-mail `' OR '1'='1` devolve todos os usuários.
@@ -581,7 +616,7 @@ A **Façade** é uma "fachada": uma porta simples para um conjunto complicado. O
       api.GET("/indicadores", autenticado, soAdmin, adocaoH.Indicadores)
   }
   ```
-- O `GET /api/health` conta ao front o que está ligado (`"recursos":{"indicadores":true}`). Na semana 4, o front usa isso para mostrar ou esconder o painel.
+- O `GET /api/health` conta ao front o que está ligado (`"recursos":{"indicadores":true}`). O front lê isso ao abrir ([web/src/sessao.jsx](web/src/sessao.jsx)) e só mostra os indicadores no painel do admin se a flag estiver ligada.
 - O teste `TestIndicadores_FeatureFlagDesligada` monta o router com a flag desligada e confere o 404.
 
 #### Deployment Contínuo (CD)
@@ -714,6 +749,32 @@ O repositório em memória não consegue provar nada disso, porque não tem tran
 | Integração | As rotas da API de verdade, com middlewares e Postgres real | `httptest` + Postgres do Compose (ou do CI) | Um conjunto por endpoint |
 | Sistema (E2E) | O navegador clicando nas telas | Cypress | Três cenários: adoção, devolução, acesso negado |
 
+#### Testes E2E com Cypress na prática (semana 4)
+- **O que o Cypress faz:** abre um navegador de verdade, visita as páginas, clica, digita e confere o que aparece. Ele não sabe nada do código: testa o sistema como um usuário.
+- **Seletores `data-cy`**, como nos slides. O teste procura `[data-cy=btn-adotar]`, não `.botao.primario` nem "o terceiro botão". Assim, mudar o visual não quebra o teste; só tirar o atributo quebra, e aí é de propósito.
+  ```jsx
+  <button onClick={pedir} data-cy="btn-adotar">Quero adotar</button>
+  ```
+  ```js
+  cy.contains('[data-cy=card-animal]', nomeAnimal).find('[data-cy=btn-adotar]').click()
+  cy.get('[data-cy=mensagem]').should('contain', 'Pedido enviado')
+  ```
+- **Os três cenários** ([web/cypress/e2e/](web/cypress/e2e/)):
+
+| Arquivo | O que faz pela tela | O que prova |
+|---|---|---|
+| `adocao.cy.js` | Funcionário cadastra um gato (primeiro sem condição de saúde: a API recusa), adotante cria conta e preenche o cadastro, pede o gato, funcionário vê a triagem recusar, aprova a triagem, aprova o pedido | O fluxo principal inteiro, e que o erro da API (RN01) aparece na tela |
+| `devolucao.cy.js` | Prepara uma adoção **pela API** e então registra a devolução **pela tela** (primeiro sem motivo: a API recusa) | Devolução com motivo, animal de volta a "Disponível", 2 entradas na ficha, de volta ao catálogo |
+| `autorizacao.cy.js` | Visitante abre página protegida; adotante abre página da equipe; adotante chama a API direto | A tela redireciona **e** a API responde 401/403 mesmo pulando a tela |
+
+- **Regras contra testes flaky** usadas aqui:
+  1. **Nenhuma espera fixa.** Nada de `cy.wait(2000)`. O `should` do Cypress tenta de novo sozinho por até 4 segundos, até a condição valer.
+  2. **Dados únicos por execução.** Cada teste cria seu animal (`Bidu 1732912345`) e seu e-mail com um número baseado na hora (`unico()`). Rodar duas vezes seguidas não esbarra no "e-mail já cadastrado". O CPF é gerado com dígitos verificadores válidos (`gerarCPF()`).
+  3. **Preparar pela API, testar pela tela.** O cenário de devolução não clica em 15 telas para chegar numa adoção: monta tudo com `cy.request` em milissegundos e só usa a tela para o que está sendo testado.
+  4. **Login pela tela só onde importa.** O comando `cy.entrar` ([web/cypress/support/e2e.js](web/cypress/support/e2e.js)) preenche o formulário; `cy.tokenDe` pega um token direto da API para os preparos.
+- **Onde roda:** num contêiner com a imagem oficial `cypress/included` (que já traz o Cypress e o navegador), na mesma rede do Compose. Por isso a `baseUrl` é `http://web`: é o nome do serviço do front dentro da rede.
+- **Vídeo:** cada execução grava um vídeo em `web/cypress/videos/`. O CI guarda esses vídeos como artefato, e eles servem na apresentação (critério "CI e testes").
+
 #### Técnicas de teste usadas na semana 1
 
 **Testes de tabela (*table-driven tests*).** Em Go é comum listar vários casos numa tabela e rodar o mesmo teste para cada um. Cada linha vira um subteste com nome próprio (`t.Run`), e o relatório mostra exatamente qual caso falhou.
@@ -835,6 +896,85 @@ _, err := tokens.Validar(token)   // o token "envelheceu" 2 horas em zero segund
   - `MarshalJSON` / `UnmarshalJSON`: como virar e sair do JSON (`"2024-03-01"` em vez de `"2024-03-01T00:00:00Z"`).
   - `Scan` / `Value`: como ler e gravar no banco (data vazia vira `NULL`).
 - É o **polimorfismo por interface** do Go: quem implementa os métodos de uma interface passa a "ser" daquele tipo, sem precisar declarar nada.
+
+### 5.10 Front-end com React
+
+O front é uma **SPA** (*Single Page Application*): o navegador baixa uma página só (`index.html`) e um arquivo JavaScript. A partir daí, trocar de tela não recarrega nada; o JavaScript redesenha a parte que mudou e busca dados na API com `fetch`.
+
+#### Componente
+- **O que é:** uma função que recebe dados e devolve o pedaço de tela correspondente, escrito em **JSX** (HTML dentro do JavaScript).
+  ```jsx
+  function Selo({ status }) {
+    return <span className={`selo selo-${status}`}>{STATUS_ANIMAL[status]}</span>
+  }
+  // uso: <Selo status="disponivel" />  →  <span class="selo selo-disponivel">Disponível</span>
+  ```
+- **Por que importa:** a tela é montada como um Lego de peças pequenas e reaproveitáveis. `Selo`, `Mensagem` e `FotoAnimal` ([web/src/componentes/Comuns.jsx](web/src/componentes/Comuns.jsx)) aparecem em várias páginas.
+- Arquivos com JSX terminam em `.jsx` (veja o erro E14).
+
+#### Estado (`useState`)
+- **O que é:** um valor que o componente lembra entre um desenho e outro. Quando muda, o React desenha o componente de novo.
+  ```jsx
+  const [email, setEmail] = useState('')
+  <input value={email} onChange={(e) => setEmail(e.target.value)} />
+  ```
+- **Por que importa:** é a regra central do React: **a tela é função do estado**. Ninguém mexe no HTML à mão; muda-se o estado e a tela acompanha.
+
+#### Efeito (`useEffect`) e buscar dados
+- **O que é:** código que roda *depois* de desenhar, para coisas "de fora" como chamar a API.
+- No projeto, o padrão se repete tanto que virou um *hook* próprio, `useCarregar`: chama a API, guarda o resultado e o erro, e oferece `recarregar()` para depois de uma ação (ex.: aprovar um pedido e atualizar a lista).
+  ```jsx
+  const { dados: pedidos, recarregar } = useCarregar(() => api('/pedidos?status=em_analise'), [])
+  ```
+- **Hook** é o nome das funções do React que começam com `use`. Um hook próprio é só uma função que usa outros hooks.
+
+#### Contexto: a sessão disponível em qualquer tela
+- **Problema:** o menu, as rotas protegidas e várias páginas precisam saber quem está logado. Passar isso de componente em componente seria cansativo.
+- **Solução:** um **contexto** ([web/src/sessao.jsx](web/src/sessao.jsx)). O `SessaoProvider` envolve o app inteiro; qualquer componente chama `useSessao()` e recebe `usuario`, `papel`, `entrar`, `sair` e os `recursos` ligados.
+
+#### Rotas no navegador (React Router)
+- Cada endereço (`/`, `/login`, `/abrigo/pedidos`...) corresponde a um componente de página ([web/src/App.jsx](web/src/App.jsx)).
+- **Rota protegida:** o componente `Protegida` olha a sessão antes de mostrar a página.
+  ```jsx
+  if (!usuario) return <Navigate to="/login" />                  // visitante → login
+  if (!papeis.includes(usuario.papel)) return <Navigate to="/" state={{ aviso: 'Você não tem acesso a essa página.' }} />
+  return children
+  ```
+- **Atenção:** isso **só esconde**. O código do front está no navegador do usuário, e qualquer pessoa pode alterá-lo ou chamar a API direto. Quem garante a permissão é a API, com 401 e 403 em cada rota (D37). O teste `autorizacao.cy.js` prova as duas coisas.
+
+#### Um único ponto de contato com a API
+- [web/src/api.js](web/src/api.js) é o **único** arquivo que chama `fetch`. Ele:
+  1. põe `Authorization: Bearer <token>` em toda requisição;
+  2. transforma `{"erro": "..."}` da API numa exceção com a mensagem, que a tela mostra como está (a mensagem "a condição de saúde é obrigatória" vem do service em Go);
+  3. em **401 com sessão aberta** (token vencido ou conta desativada), limpa a sessão e manda para `/login?expirou=1`.
+- **Por que importa:** se a forma de autenticar mudar, muda-se um arquivo. É o mesmo raciocínio do Repository no backend.
+- **Validação:** o front não repete as regras de negócio. Ele envia, e a API responde com o erro certo. Assim não existem duas versões da mesma regra para manter (e a da API seria a única que vale, de qualquer jeito).
+
+#### Painel lateral (gaveta) com os detalhes do animal
+- **O que é:** ao clicar num cartão do catálogo, um painel desliza da direita com todos os dados do animal e o botão "Quero adotar" no fim. O catálogo continua por trás, escurecido. Em inglês, esse componente é chamado de *drawer* (gaveta).
+- **Como funciona:** o catálogo guarda no estado qual animal está aberto (`const [aberto, setAberto] = useState(null)`). Se `aberto` tem um animal, o componente [PainelAnimal](web/src/componentes/PainelAnimal.jsx) é desenhado; se é `null`, não. Abrir e fechar é só mudar esse estado. É a regra "a tela é função do estado" de novo.
+- **Não precisa de outra chamada à API:** a lista do catálogo já trouxe todos os campos de cada animal. O painel só mostra o que já está na memória.
+- **Cuidados de acessibilidade**, que qualquer janela por cima da página precisa:
+  - o cartão inteiro é um `<button>`, então funciona com Tab + Enter, não só com o mouse;
+  - o painel tem `role="dialog"` e `aria-modal="true"`, que avisam o leitor de tela que abriu uma janela;
+  - ao abrir, o foco vai para o botão de fechar; a tecla **Esc** fecha; clicar fora (no fundo escuro) fecha;
+  - a página de trás para de rolar enquanto o painel está aberto;
+  - quem pediu ao sistema operacional "menos animação" não vê o deslizar (`prefers-reduced-motion`).
+- **Erros:** se a API recusar o pedido (ex.: outra pessoa reservou o animal um segundo antes), a mensagem aparece dentro do próprio painel, onde a pessoa está olhando. No sucesso, o painel fecha, a mensagem aparece no topo e o animal sai do catálogo.
+
+#### Fallback da SPA
+- Se você abre `http://localhost:3000/abrigo/pedidos` direto, o nginx procuraria um arquivo `abrigo/pedidos` e daria 404. Esse arquivo não existe: a rota é do React.
+- Solução no `nginx.conf`: `try_files $uri /index.html;`. Se o arquivo existe (um `.js`, um `.css`), entrega; senão, entrega o `index.html` e o React Router escolhe a tela.
+
+#### Front e API na mesma origem
+- O navegador fala só com `localhost:3000`. Tudo que começa com `/api/` o nginx repassa para o contêiner da API (`proxy_pass http://api:8080`).
+- **Vantagem:** para o navegador, front e API são o mesmo site. Não há chamada entre origens, então o CORS nem entra em jogo (D30).
+- **Em desenvolvimento** (`npm run dev`), o Vite faz o mesmo papel: o `vite.config.js` repassa `/api` para `localhost:8080`.
+
+#### Build e imagem do front
+- `npm run build` transforma os `.jsx` em arquivos `.js` e `.css` comuns e compactados, na pasta `dist/`.
+- O [web/Dockerfile](web/Dockerfile) é multi-stage, como o da API: o estágio `node:24-alpine` roda `npm ci` e `npm run build`; o estágio final `nginx:1.28-alpine` recebe só a pasta `dist/` e o `nginx.conf`. O Node, o `node_modules` e o código-fonte ficam para trás.
+- `npm ci` (e não `npm install`) instala **exatamente** as versões do `package-lock.json`. O mesmo build hoje e daqui a um mês.
 
 ---
 
@@ -1001,7 +1141,54 @@ Cada decisão tem o **contexto**, a **escolha**, as **alternativas** considerada
 - **Escolha:** com `FEATURE_INDICADORES` diferente de `true`, a rota não é registrada e responde 404. O `/health` informa o estado da flag.
 - **Motivo:** é a forma mais simples e mais segura: uma funcionalidade desligada não tem nenhum código executando. O front descobre pelo `/health` se deve mostrar o painel.
 
-*(Novas decisões serão registradas aqui durante a implementação.)*
+### D30: nginx serve o front e repassa `/api` (mesma origem)
+- **Escolha:** o contêiner `web` é um nginx que entrega os arquivos do React e repassa `/api/*` para a API.
+- **Motivo:** o navegador fala com um endereço só. Não há CORS para acertar, e o endereço da API não fica espalhado pelo código do front (ele chama `/api/...`, e funciona igual em qualquer máquina).
+
+### D31: nginx reescreve o `X-Forwarded-For` e tem IP fixo
+- **Contexto:** com o nginx na frente, a API passou a ver todas as requisições vindo do mesmo IP (o do nginx). O limite de login viraria um limite *global*: 5 erros de qualquer pessoa bloqueariam todo mundo.
+- **Escolha:** o nginx manda o IP real em `X-Forwarded-For`, **sobrescrevendo** o que o cliente mandou; a API só confia no cabeçalho vindo do IP fixo do nginx (`172.28.0.10`, `TRUSTED_PROXIES`).
+- **Motivo:** o limite volta a ser por pessoa, e não dá para burlar com um cabeçalho inventado. Testado com 6 tentativas e IPs falsos diferentes: a sexta recebeu 429 (seção 5.2).
+
+### D32: Token no `sessionStorage`
+- **Escolha:** a sessão (token e dados do usuário) fica no `sessionStorage`.
+- **Motivo:** a demonstração pode ser feita no computador de outra pessoa. Fechou a aba, saiu. Cookie `HttpOnly` seria mais protegido, mas exigiria proteção contra CSRF e mudanças na API; a CSP e o prazo de 1 hora do token cobrem o risco que sobra (tabela na seção 5.2).
+
+### D33: Sem biblioteca de gráficos
+- **Contexto:** o plano previa Recharts para o painel.
+- **Escolha:** os indicadores são cartões com o número, e a reentrada por espécie é uma barra feita com uma `div` cuja largura é a porcentagem (`style={{ width: '25%' }}`).
+- **Motivo:** quatro números e uma comparação simples. Uma biblioteca de gráficos seria a maior dependência do front para desenhar poucas barras (YAGNI).
+
+### D34: Sem fotos de verdade nos animais
+- **Escolha:** quando o animal não tem `foto_url`, o card mostra um desenho da espécie (🐶, 🐱). O campo `foto_url` continua existindo e funcionando.
+- **Motivo:** fotos tiradas da internet teriam direitos autorais e dependeriam de conexão no dia da apresentação. A CSP aceita imagens `https:`, então uma URL de foto cadastrada pela equipe aparece normalmente.
+
+### D35: `seed.sql` com datas relativas e sem admin
+- **Escolha:** o [db/seed.sql](db/seed.sql) cria 1 funcionário, 3 adotantes, 15 animais, 16 entradas, 6 pedidos, 4 adoções e 1 devolução. As datas são `now() - interval '40 days'`, não datas fixas. Os IDs são fixos e, no fim, `setval` acerta os contadores. O admin **não** está no seed.
+- **Motivo:** com datas relativas, a demo parece recente em qualquer dia. Com IDs fixos, o seed referencia "o animal 3" sem consultas. Sem o `setval`, o próximo `INSERT` tentaria o id 1 e daria conflito. O admin continua vindo do `.env` (D11).
+- **Os números batem:** depois do seed, os indicadores mostram taxa de adoção 80%, devolução 25% e, para cães, 9 entradas com 1 reentrada. Conferidos com `curl` contra o que o seed tem.
+- **As senhas do seed** (`func-demo-123`, `adotante-demo-123`) são de teste e públicas, como as do `.env.example`. Os hashes bcrypt estão no arquivo; as senhas aparecem só em comentário, para a demo.
+
+### D36: Cypress rodando em contêiner
+- **Escolha:** um serviço `e2e` no `docker-compose.yml`, com a imagem oficial `cypress/included:16.4.0`, que só sobe com `--profile e2e`.
+- **Motivo:** o Cypress precisa de um navegador e de bibliotecas do sistema. Em contêiner, roda igual no Windows, no Linux do CI e no computador de um colega, sem instalar nada. O `profile` impede que ele suba junto com um `docker compose up` normal.
+- **Custo:** a imagem é grande. A primeira execução demora para baixar (erro E15).
+
+### D37: O front só esconde; quem garante é a API
+- **Escolha:** o front esconde menus e redireciona páginas por papel, mas nenhuma decisão de permissão depende dele.
+- **Motivo:** o código do front roda no computador do usuário, que pode alterá-lo. Toda rota da API confere token e papel de novo. O teste `autorizacao.cy.js` mostra as duas camadas: a tela redireciona, e a API responde 401 e 403 para quem pula a tela.
+
+### D38: Detalhes do animal num painel lateral, não numa página
+- **Escolha:** clicar num animal do catálogo abre um painel lateral com os detalhes e o botão "Quero adotar" no fim, sem sair do catálogo. O botão saiu do cartão.
+- **Motivo:** pedido de quem vai usar o sistema. A pessoa vê os detalhes e volta para a lista sem perder a posição nem o filtro. Uma página própria (`/animais/:id`) teria a vantagem de um link que dá para compartilhar, o que não é necessário aqui.
+- **Consequência nos testes:** o cenário `adocao.cy.js` passou a clicar no cartão, conferir que o painel mostra o nome e a espécie, e então clicar em "Quero adotar" dentro do painel.
+
+### D39: Nome "Adote Pet", páginas "Sobre nós" e "Contato" com dados fictícios
+- **Escolha:** o sistema passou a se chamar **Adote Pet**. Entraram as páginas públicas `/sobre` (um parágrafo de apresentação) e `/contato` (telefone, e-mail, endereço em Natal/RN e horário).
+- **Dados fictícios de propósito:** o e-mail usa o domínio `.local` (o mesmo das contas de demonstração), que não existe na internet; os telefones têm final `0000`; a rua é a mesma `Rua do Abrigo, 100` do `.env.example`. A página avisa que os dados são fictícios. Assim ninguém confunde o trabalho com uma organização real.
+- **O que não mudou:** os e-mails das contas de demonstração (`admin@abrigo.local` etc.). Mudá-los exigiria mexer no `seed.sql`, no `.env.example`, no CI e nos testes, sem ganho para a avaliação.
+
+*(Novas decisões serão registradas aqui.)*
 
 ---
 
@@ -1117,7 +1304,19 @@ O tutorial `web-service-gin` é didático e não foi feito para produção. Prob
 - **Correção:** definir a variável no mesmo terminal, antes do `go test`.
 - **Lição:** `ok` não quer dizer "testado". Leia se apareceu `SKIP`. No CI isso não acontece, porque o workflow define a variável sempre.
 
-*(Erros de implementação, mensagens de erro e como foram corrigidos serão registrados aqui.)*
+### E14: Arquivo `.js` com JSX dentro
+- **Como apareceu:** o build do front reclamou do arquivo `rotulos.js`, apontando para um `<span>`.
+- **Causa:** o arquivo tinha só tabelas de rótulos, por isso ganhou extensão `.js`. Depois entrou nele uma função que devolve JSX, e o Vite só aceita JSX em arquivos `.jsx`.
+- **Correção:** renomear para `rotulos.jsx` e ajustar os `import`.
+- **Lição:** a extensão diz à ferramenta como ler o arquivo. JSX não é JavaScript puro; precisa ser traduzido antes.
+
+### E15: A imagem do Cypress demora muito a baixar
+- **Como apareceu:** a primeira execução de `docker compose --profile e2e run --rm e2e` terminou com erro antes de rodar qualquer teste, e a segunda passou de 10 minutos ainda baixando a imagem.
+- **Causa:** a imagem `cypress/included` é grande, e a conexão estava em cerca de 35 KB/s (medido com `curl`).
+- **O que fazer:** baixar a imagem antes, com calma (`docker pull cypress/included:16.4.0`). Ela fica guardada, e as próximas execuções começam na hora. No CI isso não é problema: os servidores do GitHub baixam em segundos.
+- **Lição:** "funciona na minha máquina" também depende da rede. No dia da apresentação, tudo precisa estar baixado antes.
+
+*(Novos erros serão registrados aqui.)*
 
 ---
 
@@ -1390,6 +1589,70 @@ Funcionário: POST /adocoes/1/devolucao {"motivo":..., "condicao_saude":...}│
 
 Repare que **cada passo que mexe em mais de uma tabela é uma transação**, e cada mudança de status (do animal e do pedido) é compare-and-set. Se dois funcionários clicarem "aprovar" ao mesmo tempo, um recebe 200 e o outro 409.
 
+### 8.12 Arquivos novos da semana 4
+
+```
+web/
+├── index.html                  a única página HTML; o React desenha dentro dela
+├── vite.config.js              build e, em desenvolvimento, o repasse de /api para :8080
+├── nginx.conf                  serve o dist/, repassa /api, cabeçalhos de segurança, fallback da SPA
+├── Dockerfile                  node (build) → nginx (só os arquivos prontos)
+├── cypress.config.cjs          configuração do Cypress (vídeo, conta do admin)
+├── src/
+│   ├── main.jsx                ponto de partida: BrowserRouter + SessaoProvider + App
+│   ├── App.jsx                 tabela de rotas e o componente Protegida
+│   ├── api.js                  o único lugar que chama a API (token, erros, 401)
+│   ├── sessao.jsx              contexto da sessão: entrar, sair, papel, recursos do /health
+│   ├── rotulos.jsx             "rua_recolhimento" → "Recolhido na rua", datas, idade, porcentagem
+│   ├── estilo.css              o visual inteiro (sem biblioteca de componentes)
+│   ├── componentes/
+│   │   ├── Menu.jsx            links conforme o papel; quem está logado; sair
+│   │   ├── PainelAnimal.jsx    painel lateral com os detalhes do animal e "Quero adotar"
+│   │   └── Comuns.jsx          Mensagem, Selo, FotoAnimal, useCarregar
+│   └── paginas/
+│       ├── Catalogo.jsx        /                    cards, filtro por espécie; clique abre o PainelAnimal
+│       ├── Sobre.jsx           /sobre               apresentação do abrigo
+│       ├── Contato.jsx         /contato             telefone, e-mail, endereço (fictícios)
+│       ├── Login.jsx           /login
+│       ├── Registrar.jsx       /registrar
+│       ├── MinhaArea.jsx       /minha-area          cadastro, triagem, meus pedidos e adoções
+│       ├── AbrigoAnimais.jsx   /abrigo/animais      lista e formulário de chegada
+│       ├── AbrigoAnimal.jsx    /abrigo/animais/:id  ficha: status, entradas, desfecho, procedimentos
+│       ├── AbrigoPedidos.jsx   /abrigo/pedidos      triagem, aprovar, recusar com motivo
+│       ├── AbrigoAdotantes.jsx /abrigo/adotantes    triagem dos adotantes, adoções, devolução
+│       └── Admin.jsx           /admin               indicadores e novo funcionário
+└── cypress/
+    ├── e2e/                    os três cenários
+    └── support/e2e.js          entrar, sair, tokenDe, apiCom, unico, gerarCPF
+db/seed.sql                     dados de demonstração (D35)
+docs/padroes.md                 os padrões: problema, solução, código, consequências
+```
+
+O `docker-compose.yml` ganhou os serviços `web` (com IP fixo) e `e2e` (perfil `e2e`), e uma rede com faixa de IPs definida (`172.28.0.0/24`), necessária para o IP fixo.
+
+### 8.13 Um clique em "Quero adotar", do botão ao banco
+
+```
+Navegador (Catalogo.jsx)        nginx (web)            API (Go)                  Postgres
+   │ clique no cartão → painel     │                      │                         │
+   │ clique em btn-adotar          │                      │                         │
+   │ api('/pedidos', POST,         │                      │                         │
+   │   {animal_id: 3})             │                      │                         │
+   │── POST /api/pedidos ─────────▶│                      │                         │
+   │   Authorization: Bearer ...   │── proxy_pass ───────▶│ Autenticar, RequerPapel │
+   │                               │   X-Forwarded-For    │ AdocaoService.Solicitar │
+   │                               │   = IP real          │── BEGIN; INSERT pedido;▶│
+   │                               │                      │   animal → reservado    │
+   │                               │                      │   (CAS); COMMIT ───────▶│
+   │◀──────────── 201 {pedido} ────│◀─────────────────────│                         │
+   │ fecha o painel; mensagem      │                      │                         │
+   │ "Pedido enviado!"             │                      │                         │
+   │ recarregar() → GET /api/animais?status=disponivel   │                         │
+   │ o card some (o animal está reservado)                │                         │
+```
+
+Se a API responder erro (ex.: 422 porque o cadastro não foi preenchido), o `api.js` lança a exceção com a mensagem da API, e a página mostra no componente `Mensagem`. O front não tem nenhuma regra de adoção escrita: só mostra o que a API decidiu.
+
 ---
 
 ## 9. Como rodar e testar
@@ -1407,9 +1670,21 @@ docker compose logs api            # o que a API escreveu no log
 
 | O quê | Onde |
 |---|---|
-| API | http://localhost:8080/api/health |
+| **O sistema (front)** | **http://localhost:3000** |
+| API pelo front | http://localhost:3000/api/health |
+| API direto | http://localhost:8080/api/health |
 | Banco (para os testes) | `localhost:5440`, usuário `adocao`, senha `adocao-senha-local` |
-| Admin inicial | `admin@abrigo.local` / `admin-demo-123` |
+
+Contas de demonstração (valores de teste, públicos):
+
+| Papel | E-mail | Senha |
+|---|---|---|
+| Admin | `admin@abrigo.local` | `admin-demo-123` |
+| Funcionário | `funcionario@abrigo.local` | `func-demo-123` |
+| Adotante, triagem aprovada | `maria@demo.local` ou `carla@demo.local` | `adotante-demo-123` |
+| Adotante, triagem pendente, mora em apartamento | `joao@demo.local` | `adotante-demo-123` |
+
+**Rodar em outra máquina** (ex.: o computador de um colega): instalar o Docker Desktop, `git clone` do repositório e os mesmos comandos acima. Não precisa de Go nem de Node.
 
 ### 9.2 Parar, recomeçar, apagar
 
@@ -1448,6 +1723,25 @@ go run golang.org/x/vuln/cmd/govulncheck@latest ./...   # vulnerabilidades conhe
 **Resultado na semana 2:** todos os testes passando, cobertura total de 91,1%. Caiu um pouco porque entrou muito código novo; continua bem acima do mínimo de 60% do CI.
 **Resultado na semana 3:** todos os testes passando, cobertura total de 90,0%.
 
+Front-end:
+
+```powershell
+cd web
+npm ci                     # instala exatamente o package-lock.json
+npm run build              # gera web/dist; falha se algum .jsx tiver erro
+npm audit --omit=dev       # vulnerabilidades conhecidas nas dependências do front
+npm run dev                # modo de desenvolvimento em http://localhost:5173 (a API precisa estar no Docker)
+```
+
+Testes ponta a ponta (com o sistema de pé):
+
+```powershell
+docker pull cypress/included:16.4.0           # só na primeira vez; a imagem é grande (E15)
+docker compose --profile e2e run --rm e2e     # roda os 3 cenários; vídeos em web/cypress/videos
+```
+
+Os E2E criam animais e contas novas a cada execução. Para voltar aos dados de demonstração antes de apresentar: `docker compose down -v` e `docker compose up -d`.
+
 > **Atenção (erro E13):** a variável `TEST_DATABASE_URL` vale só no terminal em que foi definida. Num terminal novo, defina de novo. Se aparecer `--- SKIP` nos testes de integração, é isso.
 
 ### 9.4 Testar a API na mão
@@ -1461,9 +1755,10 @@ Arquivo: [.github/workflows/ci.yml](.github/workflows/ci.yml). Roda a cada push 
 | Job | O que faz |
 |---|---|
 | `backend` | Sobe um Postgres como serviço do GitHub Actions; roda `gofmt`, `go vet`, `govulncheck`, todos os testes (unidade e integração) e falha se a cobertura ficar abaixo de 60%. Guarda o relatório HTML de cobertura como artefato |
-| `docker` | Só roda se o `backend` passar. Sobe o `docker compose` completo, espera o `/health`, faz login do admin e confere que uma rota protegida sem token responde 401 |
+| `frontend` | Instala com `npm ci`, roda `npm audit` (falha com vulnerabilidade alta) e `npm run build` |
+| `e2e` | Só roda se `backend` e `frontend` passarem. Sobe o `docker compose` completo, espera o `/api/health` pelo nginx, faz o teste de fumaça (login do admin, 401 sem token) e roda os três cenários Cypress. Guarda vídeos e prints como artefato, mesmo quando falha |
 
-O job `docker` é um primeiro **teste de fumaça** (*smoke test*): não testa tudo, só confere que o sistema montado de verdade liga e responde. Na semana 4 ele vira o job dos testes Cypress.
+O começo do job `e2e` é um **teste de fumaça** (*smoke test*): confere rápido que o sistema montado liga e responde, antes de gastar tempo com o Cypress.
 
 > O repositório ainda não está no GitHub. O CI só roda depois do primeiro push.
 
@@ -1481,6 +1776,31 @@ O job `docker` é um primeiro **teste de fumaça** (*smoke test*): não testa tu
 | Login devolve 429 | 5 logins errados em 1 minuto | Esperar 1 minuto, ou reiniciar a API |
 | `/api/indicadores` devolve 404 | Feature flag desligada | `FEATURE_INDICADORES=true` no `.env` e `docker compose up -d api` |
 | Aprovar devolve 422 "a triagem não aprovou" | Alguma regra da triagem recusou | `GET /api/pedidos/:id/triagem` mostra os motivos |
+| `localhost:3000` não abre | O contêiner `web` não subiu | `docker compose ps` e `docker compose logs web` |
+| A tela não mudou depois de mexer no front | Imagem antiga do `web` | `docker compose up -d --build web` |
+| Os dados de demonstração não aparecem | O banco foi criado antes do `seed.sql` | `docker compose down -v` e subir de novo |
+| Fui mandado para o login sozinho | O token venceu (1 hora) | Entrar de novo |
+| O Cypress fica parado em "Downloading" | Primeira vez baixando a imagem | Esperar, ou `docker pull` antes (E15) |
+
+### 9.7 Roteiro da demonstração com os dados do seed
+
+Antes: `docker compose down -v` e `docker compose up -d` para começar limpo. Abrir http://localhost:3000.
+
+| # | Quem | O que fazer | O que mostrar |
+|---|---|---|---|
+| 1 | Visitante | Abrir o catálogo, filtrar por "Gato"; passar por "Sobre nós" e "Contato" | Só animais disponíveis; idade com "aprox."; as páginas públicas |
+| 2 | Visitante | Abrir `/abrigo/animais` na barra de endereço | Vai para o login: página protegida |
+| 3 | Novo adotante | "Criar conta", preencher o cadastro | Triagem "Pendente"; o cadastro não se autoaprova |
+| 4 | Novo adotante | Clicar num animal do catálogo; no painel lateral, "Quero adotar" | Os detalhes sem sair da página; mensagem "Pedido enviado"; o card some (reservado) |
+| 5 | Novo adotante | Abrir `/admin` na barra de endereço | "Você não tem acesso a essa página." |
+| 6 | Funcionário | Animais → Novo animal, salvar sem condição de saúde | A API recusa (RN01) e a tela mostra o motivo |
+| 7 | Funcionário | Pedidos → "Ver triagem" no pedido do João (Simba) | Os motivos da recusa, entre eles a triagem pendente |
+| 8 | Funcionário | Adotantes → aprovar a triagem do novo adotante; Pedidos → aprovar o pedido dele | "Adoção aprovada"; o animal aparece como Adotado |
+| 9 | Funcionário | Adotantes → numa adoção, "Registrar devolução" com motivo | O animal volta a Disponível; a ficha mostra a nova entrada "Devolução de adoção" |
+| 10 | Admin | Painel | Indicadores mudaram com a adoção e a devolução de agora |
+| 11 | Terminal | `curl -i http://localhost:3000/api/adotantes` | 401 sem token; a API protege mesmo sem a tela |
+| 12 | GitHub | Último pipeline, vídeo do Cypress, relatório de cobertura | CI e testes |
+| 13 | Código | [docs/padroes.md](docs/padroes.md), o "antes e depois" da triagem | Padrões |
 
 ---
 
@@ -1570,6 +1890,34 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 
 **Próximo passo:** semana 4 (front em React, Cypress, `seed.sql` com dados de demonstração, `docs/padroes.md`, ensaio da demonstração).
 
+**Commit:** `05ac106 Semana 3`.
+
+### 29/11/2026: Semana 4, front-end, dados de demonstração e testes E2E
+**O que foi feito, em ordem:**
+1. Front em React + Vite ([web/](web/)): `api.js` como ponto único de contato com a API, contexto da sessão, rotas protegidas por papel e as nove páginas. Todos os elementos usados nos testes têm `data-cy`.
+2. Dependências com versão exata e `npm audit` sem nenhuma vulnerabilidade.
+3. `nginx.conf` com o repasse de `/api`, o fallback da SPA e os cabeçalhos de segurança; `Dockerfile` multi-stage do front.
+4. `docker-compose.yml` com os serviços `web` (IP fixo, D31) e `e2e` (Cypress, D36).
+5. `db/seed.sql` com os dados de demonstração (D35).
+6. Três cenários Cypress e os comandos de apoio.
+7. CI com os jobs `frontend` e `e2e`.
+8. [docs/padroes.md](docs/padroes.md) com cada padrão em problema, solução, código e consequências, mais os padrões que não usamos e o SOLID.
+9. Verificação pelo nginx com `curl`: `/health` com os recursos, os cabeçalhos de segurança, login das contas do seed, indicadores batendo com o seed, catálogo com os 8 disponíveis, e o limite de login resistindo a `X-Forwarded-For` falso.
+10. Conferidos, por script, os 42 seletores `data-cy` usados nos testes contra o código das páginas, e as mensagens de erro da API que os testes esperam (com o mesmo JSON que o formulário envia).
+11. `README.md` reescrito (como rodar, contas, testes, estrutura) e `plano.md` com os desvios desta semana.
+
+**Problemas que apareceram:** arquivo `.js` com JSX (E14); a imagem do Cypress demorando muito a baixar numa conexão lenta (E15).
+
+**Decisões novas:** D30 a D39.
+
+**Ajustes pedidos depois da primeira versão:**
+- O sistema passou a se chamar **Adote Pet** (menu, título da aba e documentos).
+- Novas páginas públicas "Sobre nós" e "Contato", com dados fictícios (D39).
+- Clicar num animal do catálogo abre um painel lateral com todos os detalhes e o botão "Quero adotar" no fim (D38, seção 5.10). O teste Cypress do fluxo de adoção foi ajustado para usar o painel.
+- Conferido no navegador: o painel abre para visitante (com o convite para criar conta) e para adotante (com o botão), fecha com Esc, o pedido funciona, e o erro da API aparece dentro do painel.
+
+**Próximo passo:** ensaiar a demonstração (seção 9.7) e subir o repositório para o GitHub, para o CI rodar pela primeira vez.
+
 ---
 
 ## 11. Glossário
@@ -1649,6 +1997,25 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 | **Trunk** | O ramo principal (`main`) |
 | **Volume** | Armazenamento do Docker que sobrevive ao contêiner |
 | **YAGNI** | *You Aren't Gonna Need It*: não construa o que ainda não é necessário |
+| **Build** | Transformar o código-fonte no que vai rodar (`npm run build` gera os `.js` e `.css` finais) |
+| **Clickjacking** | Pôr um site invisível por cima de outro para enganar o clique; evitado com `frame-ancestors 'none'` |
+| **Componente** | Função do React que devolve um pedaço da tela |
+| **Contexto (React)** | Jeito de deixar um valor (a sessão) disponível para qualquer componente sem passá-lo de mão em mão |
+| **CSP** | *Content Security Policy*: cabeçalho que diz ao navegador de onde a página pode carregar scripts, estilos e imagens |
+| **`data-cy`** | Atributo usado só pelos testes Cypress para achar elementos, independente do visual |
+| **Estado (React)** | Valor que o componente lembra; quando muda, a tela é redesenhada |
+| **Drawer (gaveta)** | Painel que desliza da lateral por cima da página, sem trocar de página |
+| **`role="dialog"`** | Atributo que avisa o leitor de tela que uma janela abriu por cima da página |
+| **Fallback da SPA** | Entregar o `index.html` para qualquer endereço desconhecido, para o React decidir a tela |
+| **Hook** | Função do React que começa com `use` (`useState`, `useEffect`, `useCarregar`) |
+| **JSX** | HTML escrito dentro do JavaScript; precisa ser traduzido no build |
+| **nginx** | Servidor web que entrega arquivos e repassa requisições para outro serviço |
+| **`npm ci`** | Instala exatamente as versões do `package-lock.json`, sem atualizar nada |
+| **Origem** | Protocolo + endereço + porta (`http://localhost:3000`); mesma origem = "o mesmo site" para o navegador |
+| **Perfil (Compose)** | Grupo de serviços que só sobe quando pedido (`--profile e2e`) |
+| **Proxy reverso** | Servidor que recebe a requisição no lugar de outro e a repassa (o nginx na frente da API) |
+| **`sessionStorage`** | Armazenamento do navegador que dura até a aba fechar |
+| **XSS** | *Cross-Site Scripting*: injetar um script que roda na página de outra pessoa |
 
 ---
 
@@ -1723,6 +2090,24 @@ Tente responder sem olhar. As respostas estão nas seções indicadas.
 17ae. O que acontece com a rota `/indicadores` quando a feature flag está desligada? *(5.6, D29)*
 17af. Na triagem, como foi a etapa "refatorar" do TDD, e por que os testes deram segurança para fazê-la? *(5.7)*
 17ag. Um `go test` respondeu `ok`, mas os testes de integração não rodaram. Como perceber isso? *(E13)*
+
+**Código da semana 4**
+17ah. O que é uma SPA, e por que o nginx precisa do `try_files $uri /index.html`? *(5.10)*
+17ai. O que significa "a tela é função do estado" no React? *(5.10)*
+17aj. O front esconde a página `/admin` de um adotante. Por que isso não é segurança? O que é, então? *(5.10, D37)*
+17ak. Por que existe um único `api.js` em vez de cada página chamar `fetch`? O que ele faz num 401? *(5.10)*
+17al. Por que front e API na mesma origem dispensam o CORS? *(5.10, D30)*
+17am. Com o nginx na frente, o que aconteceria com o limite de login sem o `X-Forwarded-For`? E se a API confiasse no cabeçalho de qualquer um? *(5.2, D31)*
+17an. Para que serve a CSP, se o React já escapa o texto? *(5.2)*
+17ao. Por que o token fica no `sessionStorage`? Qual seria a opção mais protegida, e por que não foi usada? *(5.2, D32)*
+17ap. Por que o seed usa datas como `now() - interval '40 days'` e termina com `setval`? *(D35)*
+17aq. Por que os testes Cypress usam `data-cy` em vez de classes CSS? *(5.7)*
+17ar. Cite três cuidados que deixam os testes E2E não-flaky. *(5.7)*
+17as. Por que o teste de devolução prepara a adoção pela API em vez de pela tela? *(5.7)*
+17at. Por que o Cypress roda em contêiner, e por que a `baseUrl` é `http://web`? *(5.7, D36)*
+17au. Como o catálogo abre e fecha o painel lateral sem trocar de página? Por que ele não precisa chamar a API de novo? *(5.10, D38)*
+17av. Que cuidados de acessibilidade uma janela por cima da página precisa ter? *(5.10)*
+17aw. Por que os dados de contato usam o domínio `.local`? *(D39)*
 
 **CI e testes**
 18. O que é integração contínua e que problema ela resolve? *(5.6)*
