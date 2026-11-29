@@ -1,0 +1,847 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adote Pet: apresentação do sistema</title>
+<style>
+  :root {
+    --fundo: #f6f5f2;
+    --papel: #ffffff;
+    --tinta: #1c2421;
+    --suave: #5d6964;
+    --linha: #e4e2dc;
+    --primaria: #1f5c4a;
+    --primaria-escura: #15443a;
+    --primaria-clara: #e6f0ec;
+    --destaque: #c9734a;
+    --destaque-claro: #f6e8df;
+    --sombra: 0 1px 2px rgba(20, 40, 33, .05), 0 12px 32px -12px rgba(20, 40, 33, .16);
+    --fonte: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+    --fonte-titulo: 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+    --mono: 'Cascadia Code', Consolas, 'SFMono-Regular', Menlo, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #e9e7e1; overflow: hidden; }
+  body { font-family: var(--fonte); color: var(--tinta); -webkit-font-smoothing: antialiased; }
+
+  /* O palco tem sempre 1600x900 e é escalado para caber na janela. */
+  .palco {
+    position: absolute; left: 50%; top: 50%;
+    width: 1600px; height: 900px;
+    transform-origin: center center;
+    background: var(--fundo);
+    box-shadow: 0 30px 80px -30px rgba(20, 40, 33, .35);
+    overflow: hidden;
+  }
+  .slide {
+    position: absolute; inset: 0;
+    padding: 96px 120px 110px;
+    display: flex; flex-direction: column;
+    opacity: 0; visibility: hidden;
+    transform: translateY(14px);
+    transition: opacity .45s ease, transform .45s ease, visibility 0s linear .45s;
+  }
+  .slide.ativo { opacity: 1; visibility: visible; transform: none; transition: opacity .45s ease, transform .45s ease; }
+
+  /* Tipografia */
+  .rotulo {
+    display: inline-flex; align-items: center; gap: 10px;
+    font-size: 17px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--primaria);
+  }
+  .rotulo::before { content: ''; width: 28px; height: 2px; background: var(--destaque); border-radius: 2px; }
+  h1, h2, h3 { font-family: var(--fonte-titulo); letter-spacing: -.02em; }
+  h2 { font-size: 60px; font-weight: 650; line-height: 1.08; margin: 18px 0 18px; max-width: 1200px; }
+  h3 { font-size: 26px; font-weight: 620; margin-bottom: 10px; letter-spacing: -.01em; }
+  .lead { font-size: 26px; line-height: 1.5; color: var(--suave); max-width: 1100px; }
+  p { font-size: 21px; line-height: 1.55; color: var(--suave); }
+  strong { color: var(--tinta); font-weight: 620; }
+  code { font-family: var(--mono); font-size: .88em; background: var(--primaria-clara); color: var(--primaria-escura); padding: 2px 8px; border-radius: 6px; }
+  .corpo { flex: 1; display: flex; flex-direction: column; justify-content: center; min-height: 0; }
+  .topo + .corpo { margin-top: 36px; }
+
+  /* Grades e cartões */
+  .grade { display: grid; gap: 28px; }
+  .g2 { grid-template-columns: repeat(2, 1fr); }
+  .g3 { grid-template-columns: repeat(3, 1fr); }
+  .g4 { grid-template-columns: repeat(4, 1fr); }
+  .cartao {
+    background: var(--papel); border: 1px solid var(--linha); border-radius: 20px;
+    padding: 34px 34px 32px; box-shadow: var(--sombra);
+  }
+  .cartao p { font-size: 19px; }
+  .cartao ul { list-style: none; display: grid; gap: 12px; margin-top: 14px; }
+  .cartao li { font-size: 19px; line-height: 1.45; color: var(--suave); padding-left: 24px; position: relative; }
+  .cartao li::before { content: ''; position: absolute; left: 2px; top: .62em; width: 8px; height: 8px; border-radius: 50%; background: var(--primaria); opacity: .75; }
+  .icone {
+    width: 54px; height: 54px; border-radius: 14px; display: grid; place-items: center;
+    background: var(--primaria-clara); color: var(--primaria); font-size: 26px; margin-bottom: 22px;
+  }
+  .icone.quente { background: var(--destaque-claro); color: var(--destaque); }
+  .marcador { font-family: var(--mono); font-size: 15px; color: var(--destaque); font-weight: 600; letter-spacing: .04em; margin-bottom: 10px; display: block; }
+
+  /* Capa e encerramento */
+  .capa { background: linear-gradient(135deg, #1f5c4a 0%, #15443a 60%, #10352d 100%); color: #fff; justify-content: center; }
+  .capa .rotulo { color: #cfe3da; }
+  .capa h1 { font-size: 132px; font-weight: 700; line-height: 1; margin: 26px 0 28px; letter-spacing: -.035em; }
+  .capa .lead { color: #d5e6de; font-size: 30px; max-width: 980px; }
+  .capa .rodape-capa { position: absolute; left: 120px; bottom: 90px; display: flex; gap: 40px; font-size: 18px; color: #a9c9bb; letter-spacing: .02em; }
+  .capa .rodape-capa span + span::before { content: '·'; margin-right: 40px; color: #6f9f8b; }
+  .pegadas { position: absolute; right: -40px; top: 50%; transform: translateY(-50%); width: 640px; height: 640px; opacity: .1; }
+  .capa .pilula { align-self: flex-start; display: inline-block; margin-top: 46px; padding: 12px 22px; border-radius: 999px; border: 1px solid rgba(255,255,255,.28); font-size: 19px; color: #e8f2ed; }
+
+  /* Números grandes */
+  .numero { font-family: var(--fonte-titulo); font-size: 84px; font-weight: 680; letter-spacing: -.04em; color: var(--primaria); line-height: 1; }
+  .numero small { font-size: 40px; font-weight: 600; margin-left: 2px; }
+  .numero-legenda { font-size: 19px; color: var(--suave); margin-top: 12px; line-height: 1.4; }
+
+  /* Fluxo em etapas */
+  .fluxo { display: flex; align-items: stretch; gap: 0; }
+  .etapa { flex: 1; position: relative; padding: 0 18px; }
+  .etapa .bola {
+    width: 56px; height: 56px; border-radius: 50%; background: var(--papel); border: 2px solid var(--primaria);
+    color: var(--primaria); font-weight: 700; font-size: 22px; display: grid; place-items: center; position: relative; z-index: 1;
+  }
+  .etapa.fim .bola { background: var(--primaria); color: #fff; }
+  .etapa:not(:last-child)::after { content: ''; position: absolute; top: 28px; left: 74px; right: -18px; height: 2px; background: linear-gradient(90deg, var(--primaria) 0%, #a9c9bb 100%); }
+  .etapa h3 { margin-top: 26px; font-size: 23px; }
+  .etapa p { font-size: 18px; }
+
+  /* Diagrama de arquitetura */
+  .diagrama { width: 100%; height: auto; }
+  .diagrama text { font-family: var(--fonte); }
+
+  /* Tabela */
+  .tabela { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--papel); border: 1px solid var(--linha); border-radius: 18px; overflow: hidden; box-shadow: var(--sombra); }
+  .tabela th { text-align: left; font-size: 14px; letter-spacing: .1em; text-transform: uppercase; color: var(--suave); font-weight: 600; padding: 18px 26px; background: #faf9f6; border-bottom: 1px solid var(--linha); }
+  .tabela td { font-size: 19px; padding: 16px 26px; border-bottom: 1px solid var(--linha); color: var(--tinta); vertical-align: top; }
+  .tabela tr:last-child td { border-bottom: 0; }
+  .tabela td.mono { font-family: var(--mono); font-size: 16.5px; color: var(--primaria-escura); white-space: nowrap; }
+  .tabela td.suave { color: var(--suave); }
+  .verbo { display: inline-block; min-width: 64px; font-family: var(--mono); font-size: 13px; font-weight: 700; padding: 3px 8px; border-radius: 6px; text-align: center; margin-right: 8px; }
+  .v-get { background: #e3eef8; color: #24527a; }
+  .v-post { background: var(--primaria-clara); color: var(--primaria-escura); }
+  .v-patch { background: var(--destaque-claro); color: #8d4a2a; }
+  .v-put { background: #efe7f4; color: #5e3b78; }
+
+  /* Camadas */
+  .camadas { display: grid; gap: 14px; }
+  .camada { display: grid; grid-template-columns: 240px 1fr; align-items: center; background: var(--papel); border: 1px solid var(--linha); border-radius: 16px; padding: 22px 30px; box-shadow: var(--sombra); }
+  .camada b { font-family: var(--mono); font-size: 20px; color: var(--primaria); font-weight: 600; }
+  .camada span { font-size: 20px; color: var(--suave); }
+
+  /* Pipeline */
+  .pipeline { display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: 26px; align-items: start; }
+  .job { background: var(--papel); border: 1px solid var(--linha); border-radius: 20px; padding: 30px; box-shadow: var(--sombra); }
+  .job-topo { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  .ok { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; color: var(--primaria); background: var(--primaria-clara); padding: 5px 12px; border-radius: 999px; }
+  .ok::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--primaria); }
+  .passos { list-style: none; display: grid; gap: 10px; counter-reset: p; }
+  .passos li { counter-increment: p; font-size: 18px; color: var(--suave); display: flex; gap: 12px; align-items: baseline; line-height: 1.4; }
+  .passos li::before { content: counter(p, decimal-leading-zero); font-family: var(--mono); font-size: 14px; color: var(--destaque); font-weight: 600; }
+
+  /* Citação / destaque lateral */
+  .lado { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; align-items: center; }
+  .faixa { border-left: 3px solid var(--destaque); padding: 6px 0 6px 28px; }
+  .faixa p { font-size: 24px; color: var(--tinta); line-height: 1.5; }
+
+  /* Terminal */
+  .terminal { background: #14201c; border-radius: 18px; padding: 30px 34px; box-shadow: var(--sombra); font-family: var(--mono); font-size: 19px; line-height: 1.75; color: #d7e7df; }
+  .terminal .c { color: #7d9a8d; }
+  .terminal .p { color: #e4a27f; }
+  .terminal-topo { display: flex; gap: 8px; margin-bottom: 18px; }
+  .terminal-topo i { width: 12px; height: 12px; border-radius: 50%; background: #3a4a44; display: block; }
+
+  /* Selos de papel */
+  .selo { display: inline-block; font-size: 14px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; padding: 5px 12px; border-radius: 999px; background: var(--primaria-clara); color: var(--primaria-escura); }
+  .selo.quente { background: var(--destaque-claro); color: #8d4a2a; }
+  .selo.neutro { background: #ecebe6; color: #4a524e; }
+
+  /* Slides com mais conteúdo: título e cartões mais compactos. */
+  .slide.denso { padding-top: 70px; }
+  .slide.denso h2 { font-size: 50px; margin: 14px 0 8px; }
+  .slide.denso .topo + .corpo { margin-top: 22px; }
+  .slide.denso .cartao { padding: 24px 30px 24px; }
+  .slide.denso .icone { width: 44px; height: 44px; font-size: 21px; margin-bottom: 14px; border-radius: 12px; }
+  .slide.denso .cartao ul { gap: 8px; margin-top: 10px; }
+  .slide.denso .cartao li { font-size: 18px; }
+  .slide.denso .tabela td { padding: 13px 26px; }
+
+  /* Navegação */
+  .barra { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--destaque); transition: width .45s ease; z-index: 5; }
+  .rodape-slide { position: absolute; left: 120px; right: 120px; bottom: 44px; display: flex; justify-content: space-between; align-items: center; font-size: 15px; color: #8b948f; letter-spacing: .04em; z-index: 4; }
+  .rodape-slide .marca { font-weight: 650; color: var(--primaria); }
+  .palco.na-capa .rodape-slide { display: none; }
+  .controles { position: fixed; right: 22px; bottom: 18px; display: flex; gap: 8px; z-index: 10; opacity: .35; transition: opacity .2s; }
+  .controles:hover { opacity: 1; }
+  .controles button { width: 40px; height: 40px; border-radius: 10px; border: 1px solid #cfcdc6; background: #fff; color: var(--tinta); font-size: 18px; cursor: pointer; }
+  .controles button:focus-visible { outline: 2px solid var(--primaria); outline-offset: 2px; }
+  .ajuda { position: fixed; left: 22px; bottom: 22px; font-size: 13px; color: #8b948f; z-index: 10; }
+
+  @media print {
+    html, body { overflow: visible; background: #fff; }
+    .controles, .ajuda { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .slide, .slide.ativo, .barra { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<main class="palco" id="palco" aria-live="polite">
+
+  <!-- 1. Capa -->
+  <section class="slide capa" aria-label="Capa">
+    <svg class="pegadas" viewBox="0 0 100 100" aria-hidden="true">
+      <g fill="#fff">
+        <ellipse cx="50" cy="66" rx="20" ry="17"/>
+        <ellipse cx="27" cy="42" rx="8" ry="10.5"/>
+        <ellipse cx="42" cy="30" rx="8" ry="11"/>
+        <ellipse cx="58" cy="30" rx="8" ry="11"/>
+        <ellipse cx="73" cy="42" rx="8" ry="10.5"/>
+      </g>
+    </svg>
+    <span class="rotulo">Engenharia de Software · UFRN / DCA</span>
+    <h1>Adote Pet</h1>
+    <p class="lead">Um sistema web para abrigos de cães e gatos: do cadastro do animal até a adoção responsável, com triagem, acompanhamento e devolução.</p>
+    <span class="pilula">Go · PostgreSQL · React · Docker · GitHub Actions</span>
+    <div class="rodape-capa"><span>Natal, RN</span><span>2026</span></div>
+  </section>
+
+  <!-- 2. Problema -->
+  <section class="slide" aria-label="O problema">
+    <div class="topo">
+      <span class="rotulo">Ponto de partida</span>
+      <h2>Adotar é um compromisso. O processo precisa estar à altura.</h2>
+    </div>
+    <div class="corpo">
+      <div class="grade g3">
+        <div class="cartao">
+          <div class="icone quente">✎</div>
+          <h3>Controle disperso</h3>
+          <p>Fichas em papel e planilhas soltas dificultam saber onde cada animal está e por onde já passou.</p>
+        </div>
+        <div class="cartao">
+          <div class="icone quente">?</div>
+          <h3>Triagem sem critério</h3>
+          <p>Sem regras claras, a decisão sobre quem pode adotar fica subjetiva e difícil de justificar.</p>
+        </div>
+        <div class="cartao">
+          <div class="icone quente">↺</div>
+          <h3>Devoluções invisíveis</h3>
+          <p>Quando um animal volta ao abrigo, o histórico se perde e a próxima adoção começa do zero.</p>
+        </div>
+      </div>
+      <div class="faixa" style="margin-top:56px">
+        <p><strong>A proposta:</strong> um único sistema que registra a vida do animal no abrigo, aplica a triagem de forma consistente e guia cada adoção do pedido até o desfecho.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Perfis -->
+  <section class="slide" aria-label="Quem usa">
+    <div class="topo">
+      <span class="rotulo">Quem usa</span>
+      <h2>Três perfis, cada um com a sua área</h2>
+    </div>
+    <div class="corpo">
+      <div class="grade g3">
+        <div class="cartao">
+          <span class="selo">Adotante</span>
+          <h3 style="margin-top:20px">Quem quer adotar</h3>
+          <ul>
+            <li>Cria a conta e preenche o cadastro</li>
+            <li>Navega pelo catálogo e conhece cada animal</li>
+            <li>Faz o pedido com um clique</li>
+            <li>Acompanha pedidos e adoções</li>
+          </ul>
+        </div>
+        <div class="cartao">
+          <span class="selo quente">Funcionário</span>
+          <h3 style="margin-top:20px">Equipe do abrigo</h3>
+          <ul>
+            <li>Cadastra animais, entradas e procedimentos</li>
+            <li>Avalia a triagem dos adotantes</li>
+            <li>Aprova ou recusa pedidos</li>
+            <li>Registra devoluções com motivo</li>
+          </ul>
+        </div>
+        <div class="cartao">
+          <span class="selo neutro">Administrador</span>
+          <h3 style="margin-top:20px">Gestão</h3>
+          <ul>
+            <li>Tudo o que a equipe faz</li>
+            <li>Cadastra novos funcionários</li>
+            <li>Painel com indicadores do abrigo</li>
+            <li>Tempo médio até a adoção</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Jornada -->
+  <section class="slide" aria-label="Jornada da adoção">
+    <div class="topo">
+      <span class="rotulo">Funcionalidades</span>
+      <h2>A jornada de uma adoção</h2>
+      <p class="lead">Cada etapa deixa registro. O sistema só deixa avançar quando as regras da etapa anterior foram cumpridas.</p>
+    </div>
+    <div class="corpo">
+      <div class="fluxo">
+        <div class="etapa"><div class="bola">1</div><h3>Entrada</h3><p>O animal chega ao abrigo e ganha ficha, fotos e procedimentos de saúde.</p></div>
+        <div class="etapa"><div class="bola">2</div><h3>Catálogo</h3><p>Disponível, aparece para o público com todos os detalhes.</p></div>
+        <div class="etapa"><div class="bola">3</div><h3>Pedido</h3><p>O adotante com cadastro completo pede o animal.</p></div>
+        <div class="etapa"><div class="bola">4</div><h3>Triagem</h3><p>Cadastro, moradia e histórico de devoluções avaliam o pedido.</p></div>
+        <div class="etapa"><div class="bola">5</div><h3>Aprovação</h3><p>A equipe decide; os demais pedidos do animal são encerrados.</p></div>
+        <div class="etapa fim"><div class="bola">✓</div><h3>Adoção</h3><p>Se houver devolução, o animal volta com nova entrada e histórico.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. Arquitetura -->
+  <section class="slide" aria-label="Arquitetura">
+    <div class="topo">
+      <span class="rotulo">Como foi construído</span>
+      <h2>Três contêineres, uma rede, um comando</h2>
+    </div>
+    <div class="corpo">
+      <svg class="diagrama" viewBox="0 0 1360 440" role="img" aria-label="Navegador acessa o contêiner web (nginx), que serve o front-end e encaminha /api para o contêiner da API em Go, que acessa o PostgreSQL">
+        <defs>
+          <marker id="seta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f5c4a"/></marker>
+        </defs>
+        <!-- rede do compose -->
+        <rect x="250" y="20" width="1090" height="400" rx="26" fill="none" stroke="#b9cfc5" stroke-width="2" stroke-dasharray="8 8"/>
+        <text x="276" y="56" font-size="17" fill="#5d6964" letter-spacing="1.5">REDE INTERNA DO DOCKER COMPOSE</text>
+
+        <!-- navegador -->
+        <rect x="0" y="150" width="190" height="140" rx="20" fill="#fff" stroke="#e4e2dc" stroke-width="1.5"/>
+        <text x="95" y="210" text-anchor="middle" font-size="24" font-weight="600" fill="#1c2421">Navegador</text>
+        <text x="95" y="242" text-anchor="middle" font-size="17" fill="#5d6964">porta 3000</text>
+
+        <!-- web -->
+        <rect x="300" y="110" width="300" height="220" rx="22" fill="#fff" stroke="#1f5c4a" stroke-width="2"/>
+        <text x="330" y="158" font-size="15" fill="#c9734a" font-weight="700" letter-spacing="1.5">WEB</text>
+        <text x="330" y="196" font-size="26" font-weight="650" fill="#1c2421">nginx 1.28</text>
+        <text x="330" y="232" font-size="17" fill="#5d6964">React compilado (Vite)</text>
+        <text x="330" y="260" font-size="17" fill="#5d6964">cabeçalhos de segurança</text>
+        <text x="330" y="288" font-size="17" fill="#5d6964">proxy de /api</text>
+
+        <!-- api -->
+        <rect x="680" y="110" width="300" height="220" rx="22" fill="#fff" stroke="#1f5c4a" stroke-width="2"/>
+        <text x="710" y="158" font-size="15" fill="#c9734a" font-weight="700" letter-spacing="1.5">API</text>
+        <text x="710" y="196" font-size="26" font-weight="650" fill="#1c2421">Go + Gin</text>
+        <text x="710" y="232" font-size="17" fill="#5d6964">imagem scratch, sem shell</text>
+        <text x="710" y="260" font-size="17" fill="#5d6964">usuário sem privilégios</text>
+        <text x="710" y="288" font-size="17" fill="#5d6964">JWT, regras de negócio</text>
+
+        <!-- db -->
+        <rect x="1060" y="110" width="250" height="220" rx="22" fill="#1f5c4a"/>
+        <text x="1090" y="158" font-size="15" fill="#e4a27f" font-weight="700" letter-spacing="1.5">DB</text>
+        <text x="1090" y="196" font-size="26" font-weight="650" fill="#fff">PostgreSQL 16</text>
+        <text x="1090" y="232" font-size="17" fill="#cfe3da">volume persistente</text>
+        <text x="1090" y="260" font-size="17" fill="#cfe3da">healthcheck</text>
+        <text x="1090" y="288" font-size="17" fill="#cfe3da">schema + seed</text>
+
+        <line x1="192" y1="220" x2="296" y2="220" stroke="#1f5c4a" stroke-width="2.5" marker-end="url(#seta)"/>
+        <line x1="602" y1="220" x2="676" y2="220" stroke="#1f5c4a" stroke-width="2.5" marker-end="url(#seta)"/>
+        <line x1="982" y1="220" x2="1056" y2="220" stroke="#1f5c4a" stroke-width="2.5" marker-end="url(#seta)"/>
+        <text x="639" y="206" text-anchor="middle" font-size="15" fill="#5d6964">/api</text>
+        <text x="1019" y="206" text-anchor="middle" font-size="15" fill="#5d6964">SQL</text>
+
+        <text x="795" y="390" text-anchor="middle" font-size="18" fill="#5d6964">A API só confia no IP fixo do nginx para ler o endereço real do cliente</text>
+      </svg>
+    </div>
+  </section>
+
+  <!-- 6. Contêineres -->
+  <section class="slide denso" aria-label="Contêineres">
+    <div class="topo">
+      <span class="rotulo">Contêineres</span>
+      <h2>Do zero ao sistema rodando com <code style="font-size:.8em">docker compose up</code></h2>
+    </div>
+    <div class="corpo">
+      <div class="lado">
+        <div class="grade" style="gap:18px">
+          <div class="cartao" style="padding:26px 30px">
+            <h3>Imagens enxutas, em duas etapas</h3>
+            <p>A API compila em <code>golang</code> e roda em <code>scratch</code>; o front compila em <code>node</code> e é servido por <code>nginx</code>.</p>
+          </div>
+          <div class="cartao" style="padding:26px 30px">
+            <h3>Ordem de subida garantida</h3>
+            <p>A API só sobe depois que o banco responde ao healthcheck; schema e dados de exemplo são aplicados na primeira vez.</p>
+          </div>
+          <div class="cartao" style="padding:26px 30px">
+            <h3>Configuração fora do código</h3>
+            <p>Segredos e senhas vêm do <code>.env</code>, que nunca vai para o repositório. Um <code>.env.example</code> documenta cada variável.</p>
+          </div>
+        </div>
+        <div class="terminal">
+          <div class="terminal-topo"><i></i><i></i><i></i></div>
+          <div><span class="c"># 1. configuração</span></div>
+          <div><span class="p">$</span> cp .env.example .env</div>
+          <div>&nbsp;</div>
+          <div><span class="c"># 2. sobe banco, API e front</span></div>
+          <div><span class="p">$</span> docker compose up -d --build</div>
+          <div>&nbsp;</div>
+          <div><span class="c"># 3. testes de ponta a ponta</span></div>
+          <div><span class="p">$</span> docker compose --profile e2e \</div>
+          <div>&nbsp;&nbsp;&nbsp;&nbsp;run --rm cypress</div>
+          <div>&nbsp;</div>
+          <div><span class="c"># abre em http://localhost:3000</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. Camadas -->
+  <section class="slide" aria-label="Organização da API">
+    <div class="topo">
+      <span class="rotulo">Organização do código</span>
+      <h2>Cada camada com uma responsabilidade</h2>
+    </div>
+    <div class="corpo">
+      <div class="lado" style="grid-template-columns:1.25fr 1fr">
+        <div class="camadas">
+          <div class="camada"><b>handler</b><span>Recebe o HTTP, valida a entrada, devolve JSON e o status certo</span></div>
+          <div class="camada"><b>middleware</b><span>Autenticação, papéis, limite de tentativas, CORS</span></div>
+          <div class="camada"><b>service</b><span>Regras de negócio: pedidos, aprovação, devolução, triagem</span></div>
+          <div class="camada"><b>domain</b><span>Entidades e estados válidos do animal e do pedido</span></div>
+          <div class="camada"><b>repository</b><span>SQL parametrizado com pgx, transações quando preciso</span></div>
+        </div>
+        <div>
+          <div class="grade g2" style="gap:22px">
+            <div><div class="numero">27</div><div class="numero-legenda">rotas REST</div></div>
+            <div><div class="numero">3,6<small>k</small></div><div class="numero-legenda">linhas de Go na aplicação</div></div>
+            <div><div class="numero">2,5<small>k</small></div><div class="numero-legenda">linhas de testes</div></div>
+            <div><div class="numero">10</div><div class="numero-legenda">pacotes internos</div></div>
+          </div>
+          <p style="margin-top:40px">As dependências são injetadas na montagem do servidor. Nos testes, o banco real pode ser trocado por versões em memória.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. API -->
+  <section class="slide denso" aria-label="API REST">
+    <div class="topo">
+      <span class="rotulo">API</span>
+      <h2>Uma API REST pensada por recurso</h2>
+    </div>
+    <div class="corpo">
+      <table class="tabela">
+        <thead><tr><th style="width:34%">Rota</th><th style="width:22%">Quem acessa</th><th>O que faz</th></tr></thead>
+        <tbody>
+          <tr><td class="mono"><span class="verbo v-post">POST</span>/api/auth/login</td><td class="suave">público</td><td>Troca e-mail e senha por um token com validade de 1 hora</td></tr>
+          <tr><td class="mono"><span class="verbo v-get">GET</span>/api/animais</td><td class="suave">público</td><td>Catálogo com filtros; a equipe vê também os indisponíveis</td></tr>
+          <tr><td class="mono"><span class="verbo v-patch">PATCH</span>/api/animais/:id/status</td><td class="suave">equipe</td><td>Muda o estado do animal, só por transições permitidas</td></tr>
+          <tr><td class="mono"><span class="verbo v-put">PUT</span>/api/adotantes/eu</td><td class="suave">adotante</td><td>Salva o cadastro; mudanças voltam a triagem para análise</td></tr>
+          <tr><td class="mono"><span class="verbo v-post">POST</span>/api/pedidos</td><td class="suave">adotante</td><td>Pede um animal disponível</td></tr>
+          <tr><td class="mono"><span class="verbo v-post">POST</span>/api/pedidos/:id/aprovar</td><td class="suave">equipe</td><td>Aprova se a triagem permitir e encerra os outros pedidos</td></tr>
+          <tr><td class="mono"><span class="verbo v-post">POST</span>/api/adocoes/:id/devolucao</td><td class="suave">equipe</td><td>Registra a devolução e reabre o animal com nova entrada</td></tr>
+          <tr><td class="mono"><span class="verbo v-get">GET</span>/api/indicadores</td><td class="suave">administrador</td><td>Indicadores do abrigo, liga e desliga por configuração</td></tr>
+        </tbody>
+      </table>
+      <p style="margin-top:22px;font-size:18px">Erros sempre no mesmo formato JSON, com <code>400</code>, <code>401</code>, <code>403</code>, <code>404</code>, <code>409</code> e <code>429</code> usados com significado.</p>
+    </div>
+  </section>
+
+  <!-- 9. Segurança -->
+  <section class="slide denso" aria-label="Autenticação e segurança">
+    <div class="topo">
+      <span class="rotulo">Autenticação e segurança</span>
+      <h2>Segurança em cada camada, não só no login</h2>
+    </div>
+    <div class="corpo">
+      <div class="grade g3">
+        <div class="cartao">
+          <div class="icone">🔑</div>
+          <h3>Identidade</h3>
+          <ul>
+            <li>Senhas com <strong>bcrypt</strong>, custo 12</li>
+            <li>Token <strong>JWT HS256</strong> com expiração obrigatória</li>
+            <li>Mesma resposta para e-mail ou senha errados</li>
+          </ul>
+        </div>
+        <div class="cartao">
+          <div class="icone">🛡</div>
+          <h3>Autorização</h3>
+          <ul>
+            <li>Papel conferido no servidor, em cada rota</li>
+            <li>Funcionário só é criado pelo administrador</li>
+            <li>A tela esconde, mas é a API que barra</li>
+          </ul>
+        </div>
+        <div class="cartao">
+          <div class="icone">⏱</div>
+          <h3>Abuso</h3>
+          <ul>
+            <li>5 tentativas de login erradas por minuto, por IP</li>
+            <li>IP real lido só do proxy confiável</li>
+            <li>SQL sempre parametrizado</li>
+          </ul>
+        </div>
+        <div class="cartao">
+          <div class="icone">🌐</div>
+          <h3>Navegador</h3>
+          <ul>
+            <li>Content-Security-Policy restritiva</li>
+            <li>Anti-clickjacking e <code>nosniff</code></li>
+            <li>Sessão em <code>sessionStorage</code></li>
+          </ul>
+        </div>
+        <div class="cartao">
+          <div class="icone">📦</div>
+          <h3>Infraestrutura</h3>
+          <ul>
+            <li>API sem shell e sem root</li>
+            <li>Segredo do JWT com 32+ caracteres</li>
+            <li>Banco sem porta exposta ao público</li>
+          </ul>
+        </div>
+        <div class="cartao">
+          <div class="icone">🔍</div>
+          <h3>Dependências</h3>
+          <ul>
+            <li><code>govulncheck</code> a cada envio</li>
+            <li><code>npm audit</code> no front-end</li>
+            <li>Versões travadas pelo lockfile</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 10. Regras de negócio -->
+  <section class="slide" aria-label="Regras de negócio">
+    <div class="topo">
+      <span class="rotulo">Regras de negócio</span>
+      <h2>O animal tem estados, e só alguns caminhos entre eles</h2>
+    </div>
+    <div class="corpo">
+      <svg class="diagrama" viewBox="0 0 1360 330" role="img" aria-label="Estados do animal: em tratamento, disponível, reservado, adotado; a devolução leva o animal adotado de volta ao abrigo">
+        <defs>
+          <marker id="seta2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f5c4a"/></marker>
+          <marker id="seta3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c9734a"/></marker>
+        </defs>
+        <g font-size="23" font-weight="620" text-anchor="middle">
+          <rect x="20" y="110" width="250" height="90" rx="45" fill="#fff" stroke="#c4d6ce" stroke-width="2"/>
+          <text x="145" y="163" fill="#1c2421">Em tratamento</text>
+          <rect x="380" y="110" width="250" height="90" rx="45" fill="#e6f0ec" stroke="#1f5c4a" stroke-width="2"/>
+          <text x="505" y="163" fill="#15443a">Disponível</text>
+          <rect x="740" y="110" width="250" height="90" rx="45" fill="#fff" stroke="#c4d6ce" stroke-width="2"/>
+          <text x="865" y="163" fill="#1c2421">Reservado</text>
+          <rect x="1100" y="110" width="240" height="90" rx="45" fill="#1f5c4a"/>
+          <text x="1220" y="163" fill="#fff">Adotado</text>
+        </g>
+        <line x1="272" y1="155" x2="374" y2="155" stroke="#1f5c4a" stroke-width="2.5" marker-end="url(#seta2)"/>
+        <line x1="632" y1="155" x2="734" y2="155" stroke="#1f5c4a" stroke-width="2.5" marker-end="url(#seta2)"/>
+        <line x1="992" y1="155" x2="1094" y2="155" stroke="#1f5c4a" stroke-width="2.5" marker-end="url(#seta2)"/>
+        <g font-size="16" fill="#5d6964" text-anchor="middle">
+          <text x="323" y="140">liberado</text>
+          <text x="683" y="140">pedido</text>
+          <text x="1043" y="140">aprovação</text>
+        </g>
+        <path d="M1220,204 C1220,300 505,300 505,206" fill="none" stroke="#c9734a" stroke-width="2.5" stroke-dasharray="8 7" marker-end="url(#seta3)"/>
+        <text x="862" y="300" text-anchor="middle" font-size="17" fill="#8d4a2a" font-weight="600">devolução: nova entrada, motivo registrado</text>
+        <path d="M865,108 C865,40 505,40 505,104" fill="none" stroke="#9fb5ab" stroke-width="2" marker-end="url(#seta2)"/>
+        <text x="685" y="44" text-anchor="middle" font-size="16" fill="#5d6964">pedido recusado</text>
+      </svg>
+      <div class="grade g3" style="margin-top:34px;gap:22px">
+        <div class="cartao" style="padding:24px 28px"><p><strong>Triagem por regras</strong>: cadastro completo, triagem aprovada, moradia compatível e limite de devoluções. Uma regra reprovada barra a aprovação.</p></div>
+        <div class="cartao" style="padding:24px 28px"><p><strong>Cadastro alterado volta à análise</strong>: quem muda os dados precisa de nova avaliação da equipe.</p></div>
+        <div class="cartao" style="padding:24px 28px"><p><strong>Um animal, uma adoção</strong>: ao aprovar, os outros pedidos daquele animal são encerrados na mesma transação.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 11. Padrões -->
+  <section class="slide denso" aria-label="Padrões de projeto">
+    <div class="topo">
+      <span class="rotulo">Padrões de projeto</span>
+      <h2>Padrões aplicados onde resolvem um problema real</h2>
+    </div>
+    <div class="corpo">
+      <div class="grade g3" style="gap:24px">
+        <div class="cartao"><span class="marcador">STRATEGY</span><h3>Regras de triagem</h3><p>Cada critério (moradia, cadastro, devoluções) é uma estratégia independente. Uma regra nova entra sem alterar as existentes.</p></div>
+        <div class="cartao"><span class="marcador">STATE</span><h3>Ciclo de vida do animal</h3><p>Uma tabela de transições define para onde cada estado pode ir; o resto é recusado com erro claro.</p></div>
+        <div class="cartao"><span class="marcador">OBSERVER</span><h3>Eventos da adoção</h3><p>Aprovações e devoluções publicam eventos; o log de auditoria e o aviso ao adotante reagem, sem acoplamento.</p></div>
+        <div class="cartao"><span class="marcador">FAÇADE</span><h3>Serviço de adoção</h3><p>Uma interface simples esconde a coordenação entre pedido, triagem, animal e histórico.</p></div>
+        <div class="cartao"><span class="marcador">REPOSITORY + DI</span><h3>Acesso a dados</h3><p>Serviços dependem de interfaces; o Postgres é injetado, e os testes usam outra implementação.</p></div>
+        <div class="cartao"><span class="marcador">CHAIN OF RESPONSIBILITY</span><h3>Middlewares</h3><p>Cada requisição passa por autenticação, papel e limite de tentativas, um elo de cada vez.</p></div>
+      </div>
+      <p style="margin-top:30px;font-size:19px">Princípios <strong>SOLID</strong> no dia a dia: responsabilidade única por camada, extensão sem modificação nas regras e dependência de abstrações.</p>
+    </div>
+  </section>
+
+  <!-- 12. Testes -->
+  <section class="slide" aria-label="Testes">
+    <div class="topo">
+      <span class="rotulo">Qualidade</span>
+      <h2>Testado em três níveis</h2>
+    </div>
+    <div class="corpo">
+      <div class="grade g4" style="margin-bottom:46px">
+        <div><div class="numero">117</div><div class="numero-legenda">funções de teste em Go</div></div>
+        <div><div class="numero">162</div><div class="numero-legenda">subtestes de cenários</div></div>
+        <div><div class="numero">90<small>%</small></div><div class="numero-legenda">de cobertura da API; o CI barra abaixo de 60%</div></div>
+        <div><div class="numero">5</div><div class="numero-legenda">cenários de ponta a ponta no navegador</div></div>
+      </div>
+      <div class="grade g3">
+        <div class="cartao">
+          <span class="marcador">UNIDADE</span>
+          <h3>Regras isoladas</h3>
+          <p>Triagem, transições de estado, tokens, senhas e limite de tentativas, sem banco nem rede.</p>
+        </div>
+        <div class="cartao">
+          <span class="marcador">INTEGRAÇÃO</span>
+          <h3>API com banco real</h3>
+          <p>Rotas exercitadas contra um PostgreSQL de teste: permissões, conflitos e transações.</p>
+        </div>
+        <div class="cartao">
+          <span class="marcador">PONTA A PONTA</span>
+          <h3>Cypress no sistema inteiro</h3>
+          <p>Cadastro, pedido, aprovação, devolução e acessos indevidos, com o sistema completo no ar.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 13. CI -->
+  <section class="slide" aria-label="Integração contínua">
+    <div class="topo">
+      <span class="rotulo">Integração contínua</span>
+      <h2>Cada envio passa por um pipeline completo</h2>
+      <p class="lead">GitHub Actions, a cada push e pull request. Se uma etapa falha, o envio fica vermelho.</p>
+    </div>
+    <div class="corpo">
+      <div class="pipeline">
+        <div class="job">
+          <div class="job-topo"><h3 style="margin:0">Backend</h3><span class="ok">passou</span></div>
+          <ol class="passos">
+            <li>Formatação com gofmt</li>
+            <li>Análise estática com go vet</li>
+            <li>Vulnerabilidades com govulncheck</li>
+            <li>Testes de unidade e integração</li>
+            <li>Cobertura mínima de 60% (hoje em 90%)</li>
+          </ol>
+        </div>
+        <div class="job">
+          <div class="job-topo"><h3 style="margin:0">Front-end</h3><span class="ok">passou</span></div>
+          <ol class="passos">
+            <li>Instalação exata pelo lockfile</li>
+            <li>Auditoria com npm audit</li>
+            <li>Build de produção com Vite</li>
+          </ol>
+        </div>
+        <div class="job">
+          <div class="job-topo"><h3 style="margin:0">Sistema completo</h3><span class="ok">passou</span></div>
+          <ol class="passos">
+            <li>Sobe os três contêineres com Docker Compose</li>
+            <li>Espera o sistema responder pelo nginx</li>
+            <li>Confere o login do administrador</li>
+            <li>Confere que rota protegida sem token dá 401</li>
+            <li>Roda os testes Cypress</li>
+            <li>Guarda vídeos e prints como artefatos</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 14. Front-end -->
+  <section class="slide" aria-label="Front-end">
+    <div class="topo">
+      <span class="rotulo">Front-end</span>
+      <h2>Uma interface limpa, que muda conforme quem entra</h2>
+    </div>
+    <div class="corpo">
+      <div class="lado" style="grid-template-columns:1fr 1.1fr;gap:56px">
+        <div class="grade" style="gap:20px">
+          <div class="faixa"><p><strong>React 19 + Vite</strong>, roteamento por papel: cada perfil vê só o menu e as páginas que pode usar.</p></div>
+          <div class="faixa"><p><strong>Painel lateral</strong>: clicar num animal abre todos os detalhes sem sair do catálogo, com o botão “Quero adotar” ao final.</p></div>
+          <div class="faixa"><p><strong>Acessível</strong>: foco visível, navegação por teclado, Esc fecha o painel, respeito a quem prefere menos animação.</p></div>
+          <div class="faixa"><p><strong>Páginas institucionais</strong>: Sobre nós e Contato.</p></div>
+        </div>
+        <!-- Ilustração do catálogo com o painel aberto -->
+        <svg class="diagrama" viewBox="0 0 640 470" role="img" aria-label="Ilustração do catálogo com o painel de detalhes aberto à direita">
+          <rect x="0" y="0" width="640" height="470" rx="20" fill="#fff" stroke="#e4e2dc" stroke-width="1.5"/>
+          <rect x="0" y="0" width="640" height="54" rx="20" fill="#fbfaf8"/>
+          <rect x="0" y="34" width="640" height="20" fill="#fbfaf8"/>
+          <line x1="0" y1="54" x2="640" y2="54" stroke="#e4e2dc"/>
+          <text x="26" y="34" font-size="17" font-weight="700" fill="#1f5c4a">🐾 Adote Pet</text>
+          <rect x="170" y="18" width="78" height="22" rx="11" fill="#e6f0ec"/>
+          <rect x="258" y="22" width="60" height="14" rx="7" fill="#eceae5"/>
+          <rect x="328" y="22" width="60" height="14" rx="7" fill="#eceae5"/>
+          <rect x="22" y="74" width="380" height="76" rx="14" fill="#e6f0ec"/>
+          <rect x="42" y="96" width="210" height="14" rx="7" fill="#1f5c4a" opacity=".8"/>
+          <rect x="42" y="120" width="290" height="10" rx="5" fill="#1f5c4a" opacity=".3"/>
+          <g>
+            <rect x="22" y="168" width="118" height="140" rx="12" fill="#fff" stroke="#e4e2dc"/>
+            <rect x="22" y="168" width="118" height="82" rx="12" fill="#efe5d6"/>
+            <rect x="34" y="262" width="70" height="10" rx="5" fill="#1c2421" opacity=".7"/>
+            <rect x="34" y="282" width="50" height="8" rx="4" fill="#5d6964" opacity=".4"/>
+            <rect x="153" y="168" width="118" height="140" rx="12" fill="#fff" stroke="#1f5c4a" stroke-width="2"/>
+            <rect x="153" y="168" width="118" height="82" rx="12" fill="#e1ebe5"/>
+            <rect x="165" y="262" width="70" height="10" rx="5" fill="#1c2421" opacity=".7"/>
+            <rect x="165" y="282" width="50" height="8" rx="4" fill="#5d6964" opacity=".4"/>
+            <rect x="284" y="168" width="118" height="140" rx="12" fill="#fff" stroke="#e4e2dc"/>
+            <rect x="284" y="168" width="118" height="82" rx="12" fill="#ede2e4"/>
+            <rect x="296" y="262" width="70" height="10" rx="5" fill="#1c2421" opacity=".7"/>
+            <rect x="296" y="282" width="50" height="8" rx="4" fill="#5d6964" opacity=".4"/>
+            <rect x="22" y="322" width="118" height="128" rx="12" fill="#fff" stroke="#e4e2dc"/>
+            <rect x="22" y="322" width="118" height="82" rx="12" fill="#e0e7ef"/>
+            <rect x="153" y="322" width="118" height="128" rx="12" fill="#fff" stroke="#e4e2dc"/>
+            <rect x="153" y="322" width="118" height="82" rx="12" fill="#ece6d7"/>
+            <rect x="284" y="322" width="118" height="128" rx="12" fill="#fff" stroke="#e4e2dc"/>
+            <rect x="284" y="322" width="118" height="82" rx="12" fill="#e6e2ee"/>
+          </g>
+          <rect x="0" y="54" width="640" height="416" fill="#1c2421" opacity=".18"/>
+          <!-- painel -->
+          <rect x="420" y="54" width="220" height="416" fill="#fff"/>
+          <rect x="420" y="54" width="220" height="416" fill="none" stroke="#e4e2dc"/>
+          <rect x="436" y="70" width="188" height="110" rx="12" fill="#e1ebe5"/>
+          <text x="436" y="210" font-size="19" font-weight="700" fill="#1c2421">Mingau</text>
+          <rect x="436" y="222" width="52" height="18" rx="9" fill="#e6f0ec"/>
+          <g fill="#5d6964" opacity=".45">
+            <rect x="436" y="256" width="60" height="8" rx="4"/><rect x="540" y="256" width="70" height="8" rx="4"/>
+            <rect x="436" y="278" width="50" height="8" rx="4"/><rect x="540" y="278" width="60" height="8" rx="4"/>
+            <rect x="436" y="300" width="64" height="8" rx="4"/><rect x="540" y="300" width="50" height="8" rx="4"/>
+            <rect x="436" y="322" width="44" height="8" rx="4"/><rect x="540" y="322" width="66" height="8" rx="4"/>
+          </g>
+          <line x1="420" y1="400" x2="640" y2="400" stroke="#e4e2dc"/>
+          <rect x="436" y="416" width="188" height="38" rx="10" fill="#1f5c4a"/>
+          <text x="530" y="441" font-size="15" font-weight="650" fill="#fff" text-anchor="middle">Quero adotar</text>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- 15. Demonstração -->
+  <section class="slide" aria-label="Demonstração">
+    <div class="topo">
+      <span class="rotulo">Demonstração</span>
+      <h2>Pronto para explorar</h2>
+      <p class="lead">O sistema sobe com dados de exemplo: 15 animais em estados variados, pedidos em andamento e histórico de adoções e devoluções.</p>
+    </div>
+    <div class="corpo">
+      <table class="tabela">
+        <thead><tr><th style="width:24%">Perfil</th><th style="width:30%">E-mail</th><th style="width:18%">Senha</th><th>Para ver</th></tr></thead>
+        <tbody>
+          <tr><td><span class="selo">Adotante</span></td><td class="mono">professor@demo.local</td><td class="mono">12345678</td><td class="suave">Triagem aprovada, pronto para pedir um animal</td></tr>
+          <tr><td><span class="selo">Adotante</span></td><td class="mono">joao@demo.local</td><td class="mono">adotante-demo-123</td><td class="suave">Triagem pendente: a aprovação é barrada</td></tr>
+          <tr><td><span class="selo quente">Funcionário</span></td><td class="mono">funcionario@abrigo.local</td><td class="mono">func-demo-123</td><td class="suave">Animais, pedidos, triagem, devolução</td></tr>
+          <tr><td><span class="selo neutro">Administrador</span></td><td class="mono">admin@abrigo.local</td><td class="mono">admin-demo-123</td><td class="suave">Indicadores e cadastro de funcionários</td></tr>
+        </tbody>
+      </table>
+      <p style="margin-top:26px;font-size:19px">Roteiro sugerido: entrar como <strong>adotante</strong> e pedir um animal → entrar como <strong>funcionário</strong> e aprovar → ver o animal sair do catálogo → conferir os <strong>indicadores</strong> como administrador.</p>
+    </div>
+  </section>
+
+  <!-- 16. Aprendizados -->
+  <section class="slide" aria-label="Aprendizados">
+    <div class="topo">
+      <span class="rotulo">Durante a construção</span>
+      <h2>O que a construção ensinou</h2>
+    </div>
+    <div class="corpo">
+      <div class="grade g2" style="gap:26px">
+        <div class="cartao"><h3>Teste de ponta a ponta encontra o que o unitário não vê</h3><p>Um fluxo de sair e entrar com outro perfil levava à página errada; o ajuste passou a conferir se a pessoa pode abrir o destino antes de redirecionar.</p></div>
+        <div class="cartao"><h3>Ferramentas mudam</h3><p>A versão nova do Cypress removeu uma API usada para ler segredos; o pipeline acusou na hora e a leitura foi refeita do jeito recomendado.</p></div>
+        <div class="cartao"><h3>Segurança também é configuração</h3><p>Ler o IP do cliente sem restrição permitiria burlar o limite de tentativas. A solução foi confiar só no proxy da própria rede.</p></div>
+        <div class="cartao"><h3>Documentar as decisões</h3><p>Cada escolha relevante foi registrada com o motivo e as alternativas, o que facilitou revisar e explicar o projeto.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 17. Encerramento -->
+  <section class="slide capa" aria-label="Encerramento">
+    <svg class="pegadas" viewBox="0 0 100 100" aria-hidden="true">
+      <g fill="#fff">
+        <ellipse cx="50" cy="66" rx="20" ry="17"/>
+        <ellipse cx="27" cy="42" rx="8" ry="10.5"/>
+        <ellipse cx="42" cy="30" rx="8" ry="11"/>
+        <ellipse cx="58" cy="30" rx="8" ry="11"/>
+        <ellipse cx="73" cy="42" rx="8" ry="10.5"/>
+      </g>
+    </svg>
+    <span class="rotulo">Obrigado</span>
+    <h1 style="font-size:104px">Cada adoção,<br>bem acompanhada.</h1>
+    <p class="lead">Código, testes e instruções em <strong style="color:#fff">github.com/felipeafigueiredo/adoption-system</strong></p>
+    <span class="pilula">Perguntas?</span>
+  </section>
+
+  <div class="rodape-slide"><span class="marca">🐾 Adote Pet</span><span id="contador"></span></div>
+  <div class="barra" id="barra"></div>
+</main>
+
+<div class="controles">
+  <button id="anterior" aria-label="Slide anterior">←</button>
+  <button id="proximo" aria-label="Próximo slide">→</button>
+  <button id="tela-cheia" aria-label="Tela cheia">⛶</button>
+</div>
+<div class="ajuda">← → para navegar · F para tela cheia</div>
+
+<script>
+  (function () {
+    const palco = document.getElementById('palco')
+    const slides = Array.from(document.querySelectorAll('.slide'))
+    const contador = document.getElementById('contador')
+    const barra = document.getElementById('barra')
+    let atual = 0
+
+    // Escala o palco de 1600x900 para caber na janela, mantendo 16:9.
+    function ajustar() {
+      const escala = Math.min(window.innerWidth / 1600, window.innerHeight / 900)
+      palco.style.transform = 'translate(-50%, -50%) scale(' + escala + ')'
+    }
+
+    function mostrar(n) {
+      atual = Math.max(0, Math.min(slides.length - 1, n))
+      slides.forEach((s, i) => {
+        s.classList.toggle('ativo', i === atual)
+        s.setAttribute('aria-hidden', i === atual ? 'false' : 'true')
+      })
+      palco.classList.toggle('na-capa', slides[atual].classList.contains('capa'))
+      contador.textContent = String(atual + 1).padStart(2, '0') + ' / ' + String(slides.length).padStart(2, '0')
+      barra.style.width = ((atual + 1) / slides.length * 100) + '%'
+      history.replaceState(null, '', '#' + (atual + 1))
+    }
+
+    function telaCheia() {
+      if (document.fullscreenElement) document.exitFullscreen()
+      else document.documentElement.requestFullscreen().catch(() => {})
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); mostrar(atual + 1) }
+      else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); mostrar(atual - 1) }
+      else if (e.key === 'Home') mostrar(0)
+      else if (e.key === 'End') mostrar(slides.length - 1)
+      else if (e.key === 'f' || e.key === 'F') telaCheia()
+    })
+
+    document.getElementById('anterior').addEventListener('click', () => mostrar(atual - 1))
+    document.getElementById('proximo').addEventListener('click', () => mostrar(atual + 1))
+    document.getElementById('tela-cheia').addEventListener('click', telaCheia)
+
+    // Toque: deslizar para os lados troca de slide.
+    let inicioX = null
+    document.addEventListener('touchstart', (e) => { inicioX = e.touches[0].clientX }, { passive: true })
+    document.addEventListener('touchend', (e) => {
+      if (inicioX === null) return
+      const dx = e.changedTouches[0].clientX - inicioX
+      if (Math.abs(dx) > 50) mostrar(atual + (dx < 0 ? 1 : -1))
+      inicioX = null
+    })
+
+    window.addEventListener('resize', ajustar)
+    ajustar()
+    const inicial = parseInt(location.hash.slice(1), 10)
+    mostrar(Number.isFinite(inicial) ? inicial - 1 : 0)
+  })()
+</script>
+</body>
+</html>

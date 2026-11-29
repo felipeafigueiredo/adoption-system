@@ -1666,6 +1666,7 @@ web/
     └── support/e2e.js          entrar, sair, tokenDe, apiCom, unico, gerarCPF
 db/seed.sql                     dados de demonstração (D35)
 docs/padroes.md                 os padrões: problema, solução, código, consequências
+apresentacao/index.html         slides da apresentação (abre direto no navegador)
 ```
 
 O `docker-compose.yml` ganhou os serviços `web` (com IP fixo) e `e2e` (perfil `e2e`), e uma rede com faixa de IPs definida (`172.28.0.0/24`), necessária para o IP fixo.
@@ -1960,8 +1961,11 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 **Depois da publicação no GitHub:**
 - O primeiro CI completo achou 2 problemas reais, corrigidos (E17 e E18). Com eles, o pipeline ficou **todo verde, com os 5 testes Cypress passando**.
 - Conta do professor no seed (D40) e visual novo do site (D41).
+- Apresentação em slides em [apresentacao/index.html](apresentacao/index.html): um único arquivo HTML, sem nada baixado da internet (a mesma ideia da CSP, e funciona sem rede no dia). Abre com dois cliques. Navega com as setas, espaço ou os botões no canto; `F` liga a tela cheia. Os slides têm sempre 1600x900 e são escalados para caber em qualquer tela, como um projetor.
+- Sequência dos slides: problema → perfis → jornada da adoção → arquitetura → contêineres → camadas → API → segurança → estados do animal → padrões → testes → CI → front-end → contas de demonstração → aprendizados.
+- Os números dos slides vieram do próprio projeto, medidos na hora: 117 funções de teste e 162 subtestes em Go, cobertura de 90,0%, 27 rotas, cerca de 3,6 mil linhas de Go na aplicação e 2,5 mil de testes, 5 cenários Cypress. Os estados e as regras de triagem citados foram conferidos com `domain/status.go` e `triagem/triagem.go`. Se o código mudar, refazer a contagem com o comando da seção 9.3.
 
-**Próximo passo:** ensaiar a demonstração (seção 9.7) com a apresentação em `apresentacao/`.
+**Próximo passo:** ensaiar a apresentação junto com a demonstração (seção 9.7). Antes, `docker compose down -v` e `docker compose up -d` para voltar aos dados do seed.
 
 ---
 
