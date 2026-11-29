@@ -35,6 +35,7 @@ func main() {
 	usuarios := repository.NovoUsuarioPostgres(db)
 	tokens := auth.NovoTokens(cfg.JWTSecret, time.Hour)
 	authSvc := service.NovoAuthService(usuarios, tokens)
+	animalSvc := service.NovoAnimalService(repository.NovoAnimalPostgres(db), cfg.EnderecoAbrigo)
 
 	if err := authSvc.GarantirAdmin(context.Background(), cfg.AdminEmail, cfg.AdminSenha); err != nil {
 		log.Fatalf("não foi possível criar o admin inicial: %v", err)
@@ -42,6 +43,7 @@ func main() {
 
 	router := handler.NovoRouter(handler.Dependencias{
 		Auth:              authSvc,
+		Animais:           animalSvc,
 		Tokens:            tokens,
 		LimiteLogin:       middleware.NovoLimiteTentativas(5, time.Minute),
 		OrigemFront:       cfg.OrigemFront,

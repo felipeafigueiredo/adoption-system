@@ -4,7 +4,12 @@
 >
 > **Como ler.** Siga a ordem das seções na primeira leitura. Depois use o índice para revisar um assunto específico. Cada conceito tem três partes: **o que é**, **por que importa** e **onde aparece no projeto**.
 >
-> **Estado atual do projeto:** semana 1 concluída. Já funcionam: Docker Compose com Postgres e API, esquema completo do banco, cadastro, login com JWT, permissões por papel, limite de tentativas de login, testes de unidade e de integração (cobertura de 92%) e o pipeline de CI. Próximo: semana 2 (animais, entradas, desfechos, procedimentos).
+> **Estado atual do projeto:** semanas 1 e 2 concluídas.
+> - Semana 1: Docker Compose com Postgres e API, esquema do banco, cadastro, login com JWT, permissões por papel, limite de tentativas de login, CI.
+> - Semana 2: animais, entradas e reentradas, desfechos, procedimentos de saúde, máquina de estados do status (feita com TDD), catálogo público.
+> - Testes de unidade, do router e de integração; cobertura total de 91%.
+>
+> Próximo: semana 3 (adotantes, triagem, pedidos, adoção, devolução, indicadores).
 >
 > **Premissa:** é um trabalho de graduação, demonstrado em sala. Precisa atender a toda a especificação e aos critérios do professor, ser funcional e simples. Não é um sistema de produção. A exceção é a segurança, que faz o básico bem feito.
 > Este documento é atualizado a cada etapa. O [Diário do projeto](#10-diário-do-projeto) mostra o que mudou e quando.
@@ -99,7 +104,7 @@ A base tinha 19.341 entradas (04/05/2025 a 08/11/2026). Os problemas encontrados
 
 ### 2.4 Entidades principais (o "vocabulário" do sistema)
 
-- **Animal**: dados que não mudam (nome, espécie, sexo, raça, cor, nascimento, castração) e o **status** atual.
+- **Animal**: dados que não mudam (nome, espécie, sexo, raça, cor, nascimento, castração) e o **status** atual: disponível, em tratamento, reservado, adotado ou fora do abrigo (decisão D17).
 - **Entrada**: cada vez que o animal chega ao abrigo. Um animal pode ter várias (isso é uma relação **1:N**).
 - **Desfecho**: como uma entrada terminou (adoção, devolução ao tutor, transferência, óbito) e quando.
 - **Adotante**: a pessoa que quer adotar, com dados usados na triagem.
@@ -325,6 +330,55 @@ A cadeia de middlewares do Gin (autenticação → papel → handler) é um exem
 
 **Padrões vistos em aula que não usamos, e por quê:** Factory e Abstract Factory (criar objetos aqui é simples), Decorator (não há comportamento para acrescentar em camadas), Command e Memento (não há "desfazer"), Adapter (só faria sentido com a importação da base de Austin, que saiu do escopo). Saber explicar por que **não** usar um padrão também mostra domínio do assunto.
 
+#### State na prática (semana 2)
+
+Arquivo: [api/internal/domain/status.go](api/internal/domain/status.go).
+
+O status do animal segue este diagrama. Cada seta é uma transição permitida; tudo o que não tem seta é proibido.
+
+```
+                    ┌──────────────── pedido ────────────────┐
+                    │                                         ▼
+  chegada     ┌────────────┐   adoece    ┌───────────────┐   ┌───────────┐  aprovado  ┌─────────┐
+  saudável ──▶│ disponivel │◀──────────▶ │ em_tratamento │   │ reservado │──────────▶ │ adotado │
+              └────────────┘  recupera   └───────────────┘   └───────────┘            └─────────┘
+                ▲   │   ▲                  ▲     │      ▲       │ recusado             │    │
+                │   │   └──────────────────┼─────┼──────┼───────┘                      │    │
+                │   │                      │     │      └───── devolução (doente) ─────┘    │
+                │   │ saída                │     │ saída                                    │
+                │   ▼                      │     ▼                                          │
+                │ ┌────────────────┐       │                                                │
+                └─│ fora_do_abrigo │───────┘  reentrada                                     │
+     reentrada    └────────────────┘                                                        │
+     (saudável)           ▲                                                                 │
+                          └─ disponivel ◀── devolução (saudável) ───────────────────────────┘
+```
+
+Em vez de várias classes, uma por estado, como no livro do GoF, o projeto usa uma **tabela de transições**. É uma versão mais simples do mesmo padrão, e suficiente aqui:
+
+```go
+var transicoes = map[StatusAnimal][]StatusAnimal{
+    StatusDisponivel:   {StatusEmTratamento, StatusReservado, StatusForaDoAbrigo},
+    StatusEmTratamento: {StatusDisponivel, StatusForaDoAbrigo},
+    StatusReservado:    {StatusDisponivel, StatusAdotado},
+    StatusAdotado:      {StatusDisponivel, StatusEmTratamento},
+    StatusForaDoAbrigo: {StatusDisponivel, StatusEmTratamento},
+}
+```
+
+Quem quer mudar um status pergunta à tabela:
+
+```go
+novo, err := a.Status.IrPara(domain.StatusForaDoAbrigo)   // reservado → fora: devolve ErrConflito (409)
+```
+
+**Por que isso é bom:**
+- **Responsabilidade única:** a regra "quem pode ir para onde" fica num lugar só.
+- **Aberto/Fechado:** uma regra nova é uma linha na tabela, sem caçar `if status == ...` pelo código.
+- **Fácil de testar:** o teste percorre a tabela inteira com 20 casos em milissegundos.
+
+**Cuidado aprendido na prática (erro E11):** a máquina diz o que é *possível*, mas cada operação ainda decide o que *faz sentido* para ela. `fora_do_abrigo → disponivel` é uma transição válida, mas só numa reentrada, nunca na troca manual de status.
+
 *(Quando cada padrão for implementado, esta seção vai ganhar o trecho de código real e a explicação linha a linha.)*
 
 ### 5.5 Contêineres e Docker
@@ -435,12 +489,45 @@ func TestPedidoParaAnimalIndisponivel(t *testing.T) {
 - **Benefícios:** ninguém esquece de testar, o código nasce testável, e o desenvolvedor vira o primeiro usuário do próprio código.
 - **No projeto:** usado nas regras de negócio centrais.
 
+#### TDD de verdade: a máquina de estados (semana 2)
+
+**🔴 Vermelho.** Primeiro foi escrito [status_test.go](api/internal/domain/status_test.go), com as 11 transições permitidas e 9 proibidas, *antes* de existir qualquer código de status. Rodando o teste:
+```
+internal\domain\status_test.go:11:35: undefined: StatusAnimal
+internal\domain\status_test.go:12:4: undefined: StatusDisponivel
+FAIL    adocao/internal/domain [build failed]
+```
+Em Go, "vermelho" muitas vezes é isso: o teste nem compila, porque o que ele usa ainda não existe. Conta como falha, e é o ponto de partida certo.
+
+**🟢 Verde.** Depois foi escrito [status.go](api/internal/domain/status.go), com a tabela de transições e as funções `PodeIrPara`, `IrPara`, `NoAbrigo` e `StatusInicial`. Rodando de novo: `ok adocao/internal/domain`, com os 6 testes e 20 subcasos passando.
+
+**🟡 Refatorar.** Nesta rodada, nada precisou mudar: o código já reaproveitava o ajudante `valido` dos enums e a tabela estava legível. Refatorar não é obrigatório em todo ciclo. É uma pausa para perguntar "dá para melhorar?", e às vezes a resposta é não.
+
+**O que o TDD trouxe aqui:** escrever os casos proibidos antes obrigou a pensar em perguntas como "um animal reservado pode ir para tratamento?". A resposta (não, porque há um pedido em aberto) virou regra antes de virar código.
+
+#### Testes que acharam bugs (semana 2)
+
+Os testes de unidade do `AnimalService` falharam na primeira execução, e por bons motivos: acharam dois bugs reais no código, não no teste. Veja os erros E10 e E11. É o argumento mais forte a favor de testes: eles pegaram problemas que, sem eles, só apareceriam na demonstração ou nunca.
+
 #### Cobertura
 - **Cobertura de comandos:** % das linhas executadas pelos testes.
 - **Cobertura de branches:** % dos caminhos de cada `if` (verdadeiro e falso) executados.
 - **Por que olhar branches:** uma função `if preco > 1000 { desconto = 0.1 }` testada só com 1500 tem 100% de comandos, mas 50% de branches. O caso `preco <= 1000`, onde estava o bug, nunca foi testado.
 - **Meta do projeto:** ≥ 60% de comandos, o mínimo citado nos slides (que também mostram 78% como mediana do Google). O CI falha abaixo disso.
 - **Cuidado:** 100% de cobertura **não** significa ausência de bugs.
+
+#### Testes que conferem o banco de verdade
+
+Alguns testes de integração da semana 2 só fazem sentido com o Postgres real:
+
+| Teste | O que prova |
+|---|---|
+| `TestAnimalPostgres_MudarStatusEhCompareAndSet` | Se duas operações leem o mesmo status, a segunda é recusada em vez de sobrescrever (seção 5.8) |
+| `TestAnimalPostgres_DesfechoEmTransacao` | Se a mudança de status falha, o desfecho gravado logo antes é desfeito (rollback) |
+| `TestBanco_RecusaCEPInvalidoMesmoSemPassarPeloService` | O `CHECK` e o `NOT NULL` do banco barram dados ruins mesmo que o código esqueça de validar |
+| `TestFluxoDoAnimal` | A vida inteira de um animal pela API: chega ferido, é vacinado e castrado, recupera, é transferido, volta |
+
+O repositório em memória não consegue provar nada disso, porque não tem transações nem restrições. É por isso que a pirâmide precisa das duas camadas.
 
 #### Os três níveis no projeto
 | Nível | O que testa | Ferramenta | Quantidade |
@@ -489,6 +576,74 @@ _, err := tokens.Validar(token)   // o token "envelheceu" 2 horas em zero segund
 
 #### Testabilidade
 - Código fácil de testar é código com dependências trocáveis e responsabilidades separadas. Os princípios de projeto (5.3) e a testabilidade andam juntos.
+
+### 5.8 Banco de dados: transações e concorrência
+
+#### Transação
+- **O que é:** um grupo de comandos SQL que acontece **por inteiro ou não acontece**. Começa com `BEGIN`, termina com `COMMIT` (confirma tudo) ou `ROLLBACK` (desfaz tudo).
+- **Por que importa:** registrar um desfecho são dois comandos: `INSERT` no desfecho e `UPDATE` no status do animal. Se o segundo falhar e o primeiro ficar, o banco passa a dizer que o animal morreu enquanto ele continua "disponível" no catálogo.
+- **No projeto:** a função `emTransacao` em [animal_postgres.go](api/internal/repository/animal_postgres.go):
+  ```go
+  func (r *AnimalPostgres) emTransacao(ctx context.Context, fn func(tx *sql.Tx) error) error {
+      tx, err := r.db.BeginTx(ctx, nil)
+      if err != nil { return err }
+      if err := fn(tx); err != nil {
+          _ = tx.Rollback()       // algo deu errado: desfaz tudo
+          return err
+      }
+      return tx.Commit()          // tudo certo: confirma
+  }
+  ```
+  Usada em: cadastrar animal + primeira entrada, reentrada + status, desfecho + status, castração + animal castrado.
+
+#### Condição de corrida e compare-and-set
+- **O problema (condição de corrida):** dois funcionários abrem o mesmo animal ao mesmo tempo. Os dois leem "disponível". Um registra uma transferência; o outro, um segundos depois, coloca o animal em tratamento. Sem cuidado, o segundo **sobrescreve** o primeiro e o animal transferido aparece "em tratamento".
+- **A solução (compare-and-set, ou concorrência otimista):** a mudança de status diz de qual status está saindo:
+  ```sql
+  UPDATE animal SET status = 'em_tratamento' WHERE id = 7 AND status = 'disponivel'
+  ```
+  Se outro já mudou o status, o `WHERE` não encontra a linha, o comando altera 0 linhas e a API responde 409 com "o status do animal mudou enquanto a operação acontecia; recarregue e tente de novo".
+- **Por que "otimista":** não trava nada antes; parte do princípio de que o conflito é raro e só confere na hora de gravar. A alternativa "pessimista" seria travar a linha (`SELECT ... FOR UPDATE`) enquanto se trabalha nela.
+
+#### Mudando um banco que já existe
+- O `init.sql` só roda com o volume vazio. Na semana 2 foi preciso acrescentar `fora_do_abrigo` ao tipo `status_animal` de um banco que já existia.
+- **Opção 1:** `docker compose down -v` e subir de novo. Funciona, mas **apaga todos os dados**.
+- **Opção 2 (a usada):** aplicar só a mudança no banco que está rodando:
+  ```powershell
+  docker compose exec -T db psql -U adocao -d adocao -c "ALTER TYPE status_animal ADD VALUE IF NOT EXISTS 'fora_do_abrigo'"
+  ```
+  E também mudar o `init.sql`, para que instalações novas já nasçam com o valor.
+- **Lição:** é exatamente esse trabalho, repetido a cada mudança e em cada máquina, que as ferramentas de migração (como `golang-migrate`) automatizam. Num projeto pequeno, fazer à mão é aceitável; num projeto com equipe e produção, não.
+
+### 5.9 Recursos de Go usados na semana 2
+
+#### PATCH com ponteiros
+- **Problema:** num `PATCH`, o cliente manda só o que quer mudar. Como diferenciar "não mandou o campo" de "mandou vazio" ou "mandou `false`"?
+- **Solução:** campos ponteiro. `*string` vale `nil` quando o campo não veio no JSON, e aponta para `""` quando veio vazio.
+  ```go
+  type alteracaoAnimalRequest struct {
+      Nome    *string `json:"nome"`     // nil = não mexer
+      Filhote *bool   `json:"filhote"`  // nil = não mexer; false = mudar para false
+  }
+  ```
+- O mesmo truque aparece no cadastro: `NascimentoEstimado *bool` com `binding:"required"` exige que o campo venha, mesmo que seja `false`.
+
+#### Funções genéricas
+- Desde a versão 1.18, Go aceita funções que funcionam com qualquer tipo, marcado entre colchetes:
+  ```go
+  func aplicar[T any](destino *T, novo *T) {
+      if novo != nil { *destino = *novo }
+  }
+  aplicar(&a.Nome, alt.Nome)        // T = string
+  aplicar(&a.Filhote, alt.Filhote)  // T = bool
+  ```
+- Evitou escrever onze `if alt.X != nil { a.X = *alt.X }`, um para cada campo.
+
+#### Tipo próprio que sabe se converter
+- `domain.Data` guarda uma data sem hora. Ele implementa quatro métodos que o Go procura sozinho:
+  - `MarshalJSON` / `UnmarshalJSON`: como virar e sair do JSON (`"2024-03-01"` em vez de `"2024-03-01T00:00:00Z"`).
+  - `Scan` / `Value`: como ler e gravar no banco (data vazia vira `NULL`).
+- É o **polimorfismo por interface** do Go: quem implementa os métodos de uma interface passa a "ser" daquele tipo, sem precisar declarar nada.
 
 ---
 
@@ -589,6 +744,34 @@ Cada decisão tem o **contexto**, a **escolha**, as **alternativas** considerada
 - **Escolha:** o middleware roda o handler e só soma uma tentativa se a resposta for 401.
 - **Motivo:** o objetivo é barrar quem testa muitas senhas, não quem entra e sai várias vezes. A primeira versão contava os logins certos e bloquearia a própria demonstração.
 
+### D17: Novo status `fora_do_abrigo`
+- **Contexto:** depois de uma transferência, de um óbito ou de uma devolução ao tutor, o animal não está mais no abrigo. Nenhum dos quatro status do plano original (disponível, em tratamento, reservado, adotado) servia para isso.
+- **Escolha:** um quinto status, `fora_do_abrigo`. A causa da saída fica no desfecho da entrada (`transferencia`, `obito`, `devolucao_ao_tutor`).
+- **Motivo:** sem ele, um animal transferido continuaria "disponível" e apareceria no catálogo. O status responde "onde o animal está agora?"; o desfecho responde "por que saiu?". São perguntas diferentes, por isso ficam em lugares diferentes.
+
+### D18: Compare-and-set e transações para mudar o status
+- **Contexto:** toda operação que muda o status lê o animal, decide e grava. Entre ler e gravar, outra pessoa pode ter mudado o animal.
+- **Escolha:** o `UPDATE` sempre diz de qual status sai (`WHERE id = $1 AND status = $2`). Se nenhuma linha muda, a API responde 409. Operações com mais de um comando (desfecho + status, entrada + status) rodam numa transação.
+- **Motivo:** é o básico bem feito para dados que mais de uma pessoa altera. Custa uma condição a mais no SQL, não precisa de trava nem de biblioteca. Detalhes na seção 5.8.
+
+### D19: Catálogo com autenticação opcional
+- **Contexto:** a especificação diz que o catálogo é público, mas a equipe precisa ver todos os animais, inclusive os em tratamento.
+- **Escolha:** `GET /animais` e `GET /animais/:id` usam o middleware `AutenticarOpcional`. Sem token, a pessoa é visitante. Com token válido, o papel é usado. Com token **inválido**, a resposta é 401.
+- **Motivo:** uma única rota serve os dois públicos. Recusar o token quebrado, em vez de tratar a pessoa como visitante, evita um erro silencioso: o funcionário com token vencido veria só os disponíveis e acharia que os outros animais sumiram.
+- **Detalhe de segurança:** fora da equipe, buscar um animal que não está disponível dá **404**, e não 403. Assim, um visitante não descobre que existe um animal com aquele id.
+
+### D20: A troca manual de status é limitada (RN13 e RN14)
+- **Contexto:** a máquina de estados aceita várias transições, mas cada uma pertence a um fluxo: reservar é do pedido, adotar é da aprovação, sair é do desfecho, voltar é da reentrada.
+- **Escolha:**
+  - **RN13:** quem chega saudável fica `disponivel`; nas demais condições de saúde, fica `em_tratamento` (`StatusInicial`).
+  - **RN14:** `PATCH /animais/:id/status` só alterna entre `disponivel` e `em_tratamento`, e só a partir de um desses dois.
+- **Motivo:** se a troca manual pudesse ir para qualquer status, daria para "adotar" um animal sem pedido ou trazer de volta um animal que morreu (erro E11). Cada status especial só muda pelo fluxo que registra o porquê.
+
+### D21: `ALTER TYPE` em vez de apagar o banco
+- **Contexto:** o enum `status_animal` ganhou um valor (D17), mas o `init.sql` não roda de novo num volume que já tem dados.
+- **Escolha:** aplicar a mudança à mão no banco que está rodando (`ALTER TYPE ... ADD VALUE IF NOT EXISTS`) e também no `init.sql`.
+- **Motivo:** `docker compose down -v` apagaria os usuários e animais de teste. O `IF NOT EXISTS` deixa o comando seguro para rodar mais de uma vez. Na seção 5.8 está por que, num projeto maior, isso seria trabalho para uma ferramenta de migração.
+
 *(Novas decisões serão registradas aqui durante a implementação.)*
 
 ---
@@ -667,6 +850,37 @@ O tutorial `web-service-gin` é didático e não foi feito para produção. Prob
 - **Mensagem:** `too many arguments` ao rodar `go tool cover -func=coverage.out` no PowerShell.
 - **Causa:** o PowerShell interpreta alguns argumentos que começam com `-` e têm `.` de um jeito próprio e os divide em dois.
 - **Correção:** colocar o argumento entre aspas: `go tool cover "-func=coverage.out"`. No Bash (CI, Linux, Git Bash) não precisa.
+- **Efeito colateral descoberto depois:** na primeira rodada, `-coverprofile=coverage.out` também foi partido, e o Go gravou o relatório num arquivo chamado só `api/coverage`. Ele quase entrou no primeiro commit. Foi removido e acrescentado ao `.gitignore`.
+- **Lição:** antes de todo commit, leia a lista de arquivos do `git status`. Arquivo com nome estranho é sinal de que algo deu errado antes.
+
+### E09: Avisos de quebra de linha (CRLF) no primeiro commit
+- **Mensagem:** `warning: in the working copy of 'db/init.sql', LF will be replaced by CRLF the next time Git touches it` (para quase todos os arquivos).
+- **Causa:** Windows e Linux marcam o fim de linha de jeitos diferentes. Windows usa dois caracteres (CRLF, `\r\n`); Linux usa um (LF, `\n`). O Git deste computador estava configurado para converter para CRLF ao trazer os arquivos.
+- **Por que importa:** os arquivos rodam em Linux (contêineres e CI). Um script shell ou um YAML com `\r` sobrando pode falhar com erros difíceis de entender.
+- **Correção:** um arquivo `.gitattributes` com `* text=auto eol=lf`, que manda o Git guardar e entregar os arquivos de texto sempre com LF. PDFs e imagens ficam marcados como binários para nunca serem convertidos. Depois, `git ls-files --eol` confirmou que nenhum arquivo do commit tinha CRLF.
+
+### E10: A regra do endereço do abrigo dava para burlar (RN02)
+- **Como apareceu:** o teste `TestCadastrar_RegrasDaEntrada` tem casos com o endereço do abrigo (`"Rua do Abrigo, 100"`) escrito de outro jeito: `"  RUA do   abrigo "` + `"100"` (espaços sobrando) e `"Rua do Abrigo 100"` sem número separado (sem vírgula). Esses casos não eram recusados.
+- **Causa:** a primeira versão só passava tudo para minúsculas e comparava. Um espaço a mais ou uma vírgula a menos já fazia a comparação falhar, e o cadastro com o endereço do abrigo passava.
+- **Correção:** a função `normalizarTexto` passa para minúsculas e troca qualquer sequência de caracteres que não sejam letra ou número por um único espaço:
+  ```go
+  var naoAlfanumerico = regexp.MustCompile(`[^\p{L}\p{N}]+`)
+  // "Rua  do Abrigo,100" → "rua do abrigo 100"
+  ```
+  `\p{L}` é "qualquer letra, inclusive acentuada"; `\p{N}` é "qualquer número".
+- **Lição:** uma regra que compara texto digitado por pessoas precisa de casos de teste com o texto escrito "errado". Testar só o exemplo bonito prova pouco.
+
+### E11: Dava para "ressuscitar" um animal pela troca manual de status
+- **Como apareceu:** o teste `TestMudarStatusManual` tinha o caso "animal fora do abrigo não volta pela troca manual". Ele falhou: a API respondia 200 e o animal voltava para `disponivel`.
+- **Causa:** a troca manual só conferia o status de **destino** (`disponivel` ou `em_tratamento`) e depois perguntava à máquina de estados. Como a máquina aceita `fora_do_abrigo → disponivel` (é o que a reentrada faz), a troca passava. Um animal que tinha morrido voltava ao catálogo sem nenhuma entrada nova registrada.
+- **Correção:** a troca manual agora confere também o status de **origem**: só sai de `disponivel` ou de `em_tratamento`. De qualquer outro, a resposta é 409 explicando qual fluxo usar (D20).
+- **Lição:** a máquina de estados responde "essa transição existe?"; ela não responde "essa operação pode fazer essa transição?". Cada operação ainda precisa das suas próprias regras. O bug só foi pego porque o teste perguntava o que **não** devia acontecer.
+
+### E12: Teste chamando uma função que não existe
+- **Mensagem:** `undefined: service.CriarFuncionarioParaTeste` ao compilar o teste de integração `TestFluxoDoAnimal`.
+- **Causa:** o teste foi escrito supondo uma função auxiliar que nunca foi criada.
+- **Correção:** usar a função de verdade, `authSvc.CriarFuncionario(ctx, email, senha)`, que já existia desde a semana 1.
+- **Lição:** em Go, esse tipo de erro não chega a rodar: o compilador para antes. É uma vantagem das linguagens com tipos checados na compilação. E não vale criar uma função só para o teste quando a de produção já faz o serviço.
 
 *(Erros de implementação, mensagens de erro e como foram corrigidos serão registrados aqui.)*
 
@@ -825,7 +1039,66 @@ Algumas regras de negócio já são garantidas pelo próprio banco:
 
 Validar no banco e também no service não é repetição inútil. O service dá uma mensagem clara ao usuário; o banco é a última barreira, caso algum código esqueça de validar.
 
-### 8.7 Prévia do fluxo de adoção (semana 3)
+### 8.7 Arquivos novos da semana 2
+
+```
+api/internal/
+├── domain/
+│   ├── status.go          máquina de estados do status (seção 5.4)
+│   ├── animal.go          Animal, Entrada, Desfecho, Procedimento e os enums
+│   └── data.go            tipo Data: data sem hora, em JSON e no banco (5.9)
+├── repository/
+│   ├── animal.go          interface AnimalRepository e FiltroAnimais
+│   ├── animal_postgres.go implementação com SQL, transações e compare-and-set (5.8)
+│   └── animal_memoria.go  implementação falsa para os testes
+├── service/animal.go      AnimalService: todas as regras (RN01, RN02, RN10, RN12–RN14)
+├── handler/animal.go      rotas, formatos de pedido (DTOs) e respostas
+└── integracao/animal_test.go  testes com o Postgres real
+```
+
+### 8.8 Quem vê o quê no catálogo
+
+| Quem pede | `GET /animais` | `GET /animais/:id` de um animal em tratamento |
+|---|---|---|
+| Visitante (sem token) | Só `disponivel`, mesmo com `?status=em_tratamento` | 404 |
+| Adotante | Só `disponivel` | 404 |
+| Funcionário ou admin | Todos; o filtro `?status=` funciona | 200 |
+| Token inválido ou vencido | 401 | 401 |
+
+No código, o service recebe um booleano `ehEquipe`. Se for falso, ele **sobrescreve** o filtro de status com `disponivel`; não basta confiar no que o cliente pediu:
+
+```go
+func (s *AnimalService) Listar(ctx context.Context, f repository.FiltroAnimais, ehEquipe bool) ([]domain.Animal, error) {
+    if !ehEquipe {
+        f.Status = domain.StatusDisponivel   // o filtro do cliente não fura o catálogo
+    }
+    ...
+}
+```
+
+### 8.9 Registrar um desfecho, passo a passo
+
+`POST /api/entradas/7/desfecho` com `{"tipo": "obito"}`:
+
+1. **Middlewares:** token válido? É equipe? (Senão, 401 ou 403.)
+2. **Handler:** lê o id da URL (`abc` → 400) e o JSON (quebrado → 400).
+3. **Service, `RegistrarDesfecho`:**
+   - `tipo` é válido? `adocao` → 422, porque adoção só acontece pela aprovação de um pedido.
+   - A entrada existe? (404.) Já tem desfecho? (409.)
+   - A data não é anterior à entrada nem está no futuro? (400.)
+   - O animal pode ir para `fora_do_abrigo`? Um animal reservado, por exemplo, não pode (409).
+4. **Repository, numa transação:**
+   ```sql
+   BEGIN;
+   INSERT INTO desfecho (entrada_id, tipo, data, observacao) VALUES (7, 'obito', ...);
+   UPDATE animal SET status = 'fora_do_abrigo' WHERE id = 3 AND status = 'disponivel';
+   -- 0 linhas alteradas? ROLLBACK e 409. Senão:
+   COMMIT;
+   ```
+   Se duas pessoas registram desfecho ao mesmo tempo, a restrição `UNIQUE` em `desfecho.entrada_id` barra a segunda, e o repository traduz o erro `23505` do Postgres em 409.
+5. **Resposta:** 201 com o desfecho criado.
+
+### 8.10 Prévia do fluxo de adoção (semana 3)
 
 ```
 Adotante                API                          Banco
@@ -905,6 +1178,7 @@ go run golang.org/x/vuln/cmd/govulncheck@latest ./...   # vulnerabilidades conhe
 ```
 
 **Resultado na semana 1:** todos os testes passando, cobertura total de 92%.
+**Resultado na semana 2:** todos os testes passando, cobertura total de 91,1%. Caiu um pouco porque entrou muito código novo; continua bem acima do mínimo de 60% do CI.
 
 ### 9.4 Testar a API na mão
 
@@ -930,7 +1204,8 @@ O job `docker` é um primeiro **teste de fumaça** (*smoke test*): não testa tu
 | `failed to connect to the docker API` | Docker Desktop fechado | Abrir o Docker Desktop e esperar ficar verde |
 | `port is already allocated` ou `bind: ... forbidden` | Outro programa usa a porta | Ver o erro E04 |
 | API sai logo depois de subir | Variável faltando ou `JWT_SECRET` curto | `docker compose logs api` mostra o motivo |
-| Mudei o `init.sql` e nada mudou | O script só roda com o volume vazio | `docker compose down -v` e subir de novo |
+| Mudei o `init.sql` e nada mudou | O script só roda com o volume vazio | `docker compose down -v` e subir de novo (apaga os dados), ou aplicar só a mudança com `psql` (seção 5.8, D21) |
+| `invalid input value for enum status_animal: "fora_do_abrigo"` | Banco criado antes da semana 2 | `docker compose exec -T db psql -U adocao -d adocao -c "ALTER TYPE status_animal ADD VALUE IF NOT EXISTS 'fora_do_abrigo'"` (repita com `-d adocao_teste`) |
 | Testes de integração aparecem como `SKIP` | Falta `TEST_DATABASE_URL` | Definir a variável (9.3) |
 | `recusando apagar o banco` | `TEST_DATABASE_URL` aponta para um banco sem `_teste` no nome | Usar `adocao_teste` |
 | Login devolve 429 | 5 logins errados em 1 minuto | Esperar 1 minuto, ou reiniciar a API |
@@ -976,7 +1251,29 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 
 **Números:** cobertura total de 92%; imagem da API construída a partir de `scratch`; `govulncheck` sem vulnerabilidades.
 
+**Primeiro commit:** `2743388 Semana 1: fundação, autenticação, Docker e CI` (45 arquivos). Antes dele, foram removidos um arquivo de cobertura perdido (E08) e criado o `.gitattributes` (E09). O material do professor (`docs-especificacao/`) entrou no repositório.
+
 **Próximo passo:** semana 2 (animais, entradas, desfechos, procedimentos, máquina de estados com TDD).
+
+### 29/11/2026: Semana 2, animais e o ciclo de vida no abrigo
+**O que foi feito, em ordem:**
+1. Máquina de estados do status com TDD: primeiro o teste (vermelho, nem compilava), depois o código (verde). Seção 5.7.
+2. Novo status `fora_do_abrigo` no domínio e no `init.sql` (D17), aplicado no banco que já existia com `ALTER TYPE` (D21).
+3. Domínio: `Animal`, `Entrada`, `Desfecho`, `Procedimento`, os enums e o tipo `Data`.
+4. Repository de animais no Postgres (transações e compare-and-set, D18) e em memória.
+5. `AnimalService` com as regras RN01, RN02, RN10, RN12, RN13 e RN14.
+6. Rotas de animais, entradas, desfechos e procedimentos; catálogo com autenticação opcional (D19).
+7. Testes de unidade do service, do router (matriz de permissões) e de integração (transação, concorrência, `CHECK` do banco e o fluxo completo de um animal).
+8. Verificação manual com `curl` no Docker: cadastro, catálogo, castração, óbito, tentativa de troca de status depois do óbito (409), histórico e adotante tentando cadastrar (403).
+9. `docs/api.md` reescrito com as rotas novas; `plano.md` com o novo status e as regras RN13 e RN14.
+
+**Problemas que apareceram:** a regra do endereço do abrigo dava para burlar (E10), dava para trazer de volta um animal que saiu (E11), teste chamando função inexistente (E12). Os dois primeiros foram achados pelos próprios testes, antes de qualquer uso manual.
+
+**Decisões novas:** D17 a D21.
+
+**Números:** cobertura total de 91,1%.
+
+**Próximo passo:** semana 3 (adotantes, triagem com Strategy, pedidos, adoção e devolução com Façade e Observer, indicadores).
 
 ---
 
@@ -991,9 +1288,21 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 | **Branch** | Ramo de desenvolvimento no Git |
 | **CEP** | Código postal; guardado separado do endereço para poder validar |
 | **CI / CD** | Integração Contínua / Deployment Contínuo |
+| **Autenticação opcional** | Rota que aceita visitante sem token, mas usa o papel quando há um token válido (e recusa um token inválido) |
 | **Claim** | Uma informação dentro do JWT (`sub`, `exp`, `role`) |
+| **Commit / Rollback** | Confirmar / desfazer tudo o que uma transação fez |
+| **Compare-and-set** | Gravar só se o valor ainda é o que foi lido (`WHERE status = 'disponivel'`); evita sobrescrever a mudança de outra pessoa |
+| **Condição de corrida** | Bug que depende da ordem em que duas operações simultâneas acontecem |
+| **DTO** | *Data Transfer Object*: struct só para o formato do pedido ou da resposta (ex.: `novoAnimalRequest`) |
+| **Generics** | Funções que funcionam com qualquer tipo (`func aplicar[T any]`) |
+| **LEFT JOIN** | Junta duas tabelas mantendo as linhas da primeira mesmo sem par na segunda (entrada sem desfecho) |
+| **Máquina de estados** | Conjunto de estados e das transições permitidas entre eles |
+| **PATCH** | Método HTTP para alterar só parte de um registro |
+| **Vermelho, verde, refatorar** | As três etapas do TDD: teste falhando, código mínimo que passa, melhoria sem mudar o comportamento |
 | **Contêiner** | Processo isolado que roda uma imagem |
 | **CORS** | Regra do navegador sobre quais sites podem chamar a API |
+| **CRLF / LF** | Marcas de fim de linha: Windows usa CRLF (`\r\n`), Linux usa LF (`\n`) |
+| **.gitattributes** | Arquivo que diz ao Git como tratar cada tipo de arquivo (fim de linha, binário) |
 | **Cobertura** | % do código executado pelos testes |
 | **Desfecho** | Como uma entrada terminou: adoção, transferência, óbito, devolução ao tutor |
 | **E2E** | *End-to-end*: teste do sistema inteiro pela interface |
@@ -1086,6 +1395,17 @@ Tente responder sem olhar. As respostas estão nas seções indicadas.
 17j. O bug do limite de login (E05) não foi pego pelos testes automáticos. Por quê? Como ele foi encontrado? *(E05)*
 17k. O `govulncheck` achou vulnerabilidades sem que o nosso código tivesse erro. Como isso é possível? *(E06)*
 17l. Quais regras de negócio o próprio banco já garante, e por que validar também no service? *(8.6)*
+
+**Código da semana 2**
+17m. Desenhe a máquina de estados do status. Por que um animal reservado não pode ir para tratamento? *(5.4)*
+17n. Por que existe o status `fora_do_abrigo` se o desfecho já diz que o animal saiu? *(D17)*
+17o. Dois funcionários mudam o status do mesmo animal ao mesmo tempo. O que acontece, e qual linha de SQL garante isso? *(5.8, D18)*
+17p. Por que registrar um desfecho precisa de uma transação? O que daria errado sem ela? *(5.8, 8.9)*
+17q. Por que um token inválido no catálogo dá 401, e não "visitante"? Por que um animal em tratamento dá 404 para visitante, e não 403? *(D19)*
+17r. A máquina de estados aceita `fora_do_abrigo → disponivel`. Por que, então, a troca manual de status recusa? *(E11, D20)*
+17s. O que foi o "vermelho" no TDD da máquina de estados? A etapa de refatorar é obrigatória? *(5.7)*
+17t. Num `PATCH`, como o Go diferencia "campo não enviado" de "campo enviado como `false`"? *(5.9)*
+17u. Como acrescentar um valor a um enum num banco que já tem dados, sem apagar nada? *(5.8, D21)*
 
 **CI e testes**
 18. O que é integração contínua e que problema ela resolve? *(5.6)*

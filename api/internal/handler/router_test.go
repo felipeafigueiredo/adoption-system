@@ -48,6 +48,7 @@ func novoCenario(t *testing.T) cenario {
 
 	r := NovoRouter(Dependencias{
 		Auth:        svc,
+		Animais:     service.NovoAnimalService(repository.NovoAnimalMemoria(), "Rua do Abrigo, 100"),
 		Tokens:      tokens,
 		LimiteLogin: middleware.NovoLimiteTentativas(5, time.Minute),
 		OrigemFront: "http://localhost:3000",

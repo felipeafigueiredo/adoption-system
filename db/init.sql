@@ -7,7 +7,7 @@ CREATE TYPE papel_usuario    AS ENUM ('admin', 'funcionario', 'adotante');
 CREATE TYPE especie_animal   AS ENUM ('cao', 'gato');
 CREATE TYPE sexo_animal      AS ENUM ('macho', 'femea', 'desconhecido');
 CREATE TYPE estado_castracao AS ENUM ('sim', 'nao', 'desconhecido');
-CREATE TYPE status_animal    AS ENUM ('disponivel', 'em_tratamento', 'reservado', 'adotado');
+CREATE TYPE status_animal    AS ENUM ('disponivel', 'em_tratamento', 'reservado', 'adotado', 'fora_do_abrigo');
 CREATE TYPE origem_entrada   AS ENUM ('rua_recolhimento', 'programa_comunitario', 'entrega_tutor', 'devolucao', 'outras');
 CREATE TYPE condicao_saude   AS ENUM ('saudavel', 'ferido', 'doente', 'gestante', 'outro');
 CREATE TYPE tipo_desfecho    AS ENUM ('adocao', 'devolucao_ao_tutor', 'transferencia', 'obito');

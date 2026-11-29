@@ -16,6 +16,7 @@ import (
 // escolhe as implementações: é a injeção de dependência.
 type Dependencias struct {
 	Auth              *service.AuthService
+	Animais           *service.AnimalService
 	Tokens            *auth.Tokens
 	LimiteLogin       *middleware.LimiteTentativas
 	OrigemFront       string
@@ -32,10 +33,14 @@ func NovoRouter(d Dependencias) *gin.Engine {
 	// cliente poderia inventar o próprio IP e escapar do limite de tentativas de login.
 	_ = r.SetTrustedProxies(d.ProxiesConfiaveis)
 
+	// Elos da cadeia, reaproveitados em várias rotas.
 	autenticado := middleware.Autenticar(d.Tokens, d.Auth)
+	talvezAutenticado := middleware.AutenticarOpcional(d.Tokens, d.Auth)
 	soAdmin := middleware.RequerPapel(domain.PapelAdmin)
+	soEquipe := middleware.RequerPapel(domain.PapelFuncionario, domain.PapelAdmin)
 
 	authH := NovoAuthHandler(d.Auth)
+	animalH := NovoAnimalHandler(d.Animais)
 
 	api := r.Group("/api")
 	api.GET("/health", health(d.ChecarBanco))
@@ -45,6 +50,21 @@ func NovoRouter(d Dependencias) *gin.Engine {
 	api.GET("/auth/eu", autenticado, authH.Eu)
 
 	api.POST("/usuarios", autenticado, soAdmin, authH.CriarFuncionario)
+
+	// Catálogo: público, mas a equipe logada vê todos os status.
+	api.GET("/animais", talvezAutenticado, animalH.Listar)
+	api.GET("/animais/:id", talvezAutenticado, animalH.Buscar)
+
+	// Gestão do abrigo: só funcionário e admin. O grupo aplica a cadeia a todas as rotas dele.
+	equipe := api.Group("", autenticado, soEquipe)
+	equipe.POST("/animais", animalH.Cadastrar)
+	equipe.PATCH("/animais/:id", animalH.Atualizar)
+	equipe.PATCH("/animais/:id/status", animalH.MudarStatus)
+	equipe.GET("/animais/:id/entradas", animalH.ListarEntradas)
+	equipe.POST("/animais/:id/entradas", animalH.RegistrarReentrada)
+	equipe.POST("/entradas/:id/desfecho", animalH.RegistrarDesfecho)
+	equipe.GET("/animais/:id/procedimentos", animalH.ListarProcedimentos)
+	equipe.POST("/animais/:id/procedimentos", animalH.RegistrarProcedimento)
 
 	return r
 }

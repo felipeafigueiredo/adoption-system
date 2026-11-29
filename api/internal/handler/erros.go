@@ -14,10 +14,18 @@ import (
 // responderErro converte um erro de domínio no código HTTP certo.
 // Fica num lugar só para que todas as rotas respondam do mesmo jeito.
 func responderErro(c *gin.Context, err error) {
-	var validacao domain.ErrValidacao
+	var (
+		validacao domain.ErrValidacao
+		regra     domain.ErrRegra
+		conflito  domain.ErrConflito
+	)
 	switch {
 	case errors.As(err, &validacao):
 		c.JSON(http.StatusBadRequest, gin.H{"erro": validacao.Mensagem})
+	case errors.As(err, &regra):
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"erro": regra.Mensagem})
+	case errors.As(err, &conflito):
+		c.JSON(http.StatusConflict, gin.H{"erro": conflito.Mensagem})
 	case errors.Is(err, domain.ErrCredenciaisInvalidas):
 		c.JSON(http.StatusUnauthorized, gin.H{"erro": err.Error()})
 	case errors.Is(err, domain.ErrNaoEncontrado):

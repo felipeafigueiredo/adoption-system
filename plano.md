@@ -53,7 +53,7 @@ Um sistema web que acompanhe o animal da entrada até o desfecho, com foco em ad
 **Dentro do escopo** (tudo o que a especificação pede)
 - Cadastro de animal e de entradas (relação 1:N, com reentrada)
 - Condição de saúde obrigatória na entrada
-- Status do animal: disponível, em tratamento, reservado, adotado
+- Status do animal: disponível, em tratamento, reservado, adotado (e fora do abrigo, para quem saiu sem ser adotado)
 - Adotantes: cadastro, triagem e histórico de adoções e devoluções
 - Pedido de adoção, aprovação ou recusa
 - Devolução ligada à adoção original e ao adotante, com motivo
@@ -129,7 +129,7 @@ Os IDs são inteiros autoincrementados (`SERIAL`), mais simples de ler na demo.
 | data_nascimento | data |
 | nascimento_estimado | bool, obrigatório |
 | foto_url | texto, opcional |
-| status | `disponivel`, `em_tratamento`, `reservado`, `adotado` |
+| status | `disponivel`, `em_tratamento`, `reservado`, `adotado`, `fora_do_abrigo` (saiu por transferência, óbito ou devolução ao tutor) |
 
 **entrada** (cada chegada ao abrigo)
 | Campo | Regra |
@@ -171,6 +171,8 @@ Tempo de permanência = `desfecho.data − entrada.data_hora`, calculado na cons
 | RN10 | Um animal só tem uma entrada aberta (sem desfecho) por vez. |
 | RN11 | Transições de status seguem a máquina de estados (seção 4). Transição inválida retorna 409. |
 | RN12 | Castração feita no abrigo muda `animal.castracao` para `sim`. |
+| RN13 | Animal que entra saudável fica `disponivel`; nas demais condições de saúde, `em_tratamento`. |
+| RN14 | A mudança manual de status só alterna entre `disponivel` e `em_tratamento`. Os outros status só mudam pelos fluxos próprios (pedido, aprovação, desfecho, reentrada, devolução). |
 
 ### 2.4 Indicadores
 
