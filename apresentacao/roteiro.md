@@ -107,7 +107,7 @@ Os testes de ponta a ponta também rodam em contêiner, com um terceiro comando.
 - O **domain** define as entidades e os estados válidos.
 - O **repository** é o único que fala SQL.
 
-São 27 rotas e cerca de 3.600 linhas de Go, com mais 2.500 linhas de testes.
+São 27 rotas e cerca de 3.600 linhas de Go, com mais 2.600 linhas de testes.
 
 As dependências são injetadas na montagem do servidor. É isso que permite testar um service com um repositório em memória, sem banco."
 
@@ -129,7 +129,7 @@ Algumas rotas mostram regras de negócio:
 
 A coluna do meio mostra quem pode acessar cada rota, e isso é conferido no servidor.
 
-Os erros vêm sempre no mesmo formato JSON, e cada código HTTP tem um significado: 401 é sem login, 403 é sem permissão, 409 é conflito com o estado atual e 429 é excesso de tentativas."
+Os erros vêm sempre no mesmo formato JSON, e cada código HTTP tem um significado: 401 é sem login, 403 é sem permissão, 409 é conflito com o estado atual, 422 é uma regra de negócio que barrou a operação, como a triagem não aprovada, e 429 é excesso de tentativas."
 
 ---
 
@@ -226,11 +226,13 @@ Também houve cuidado com acessibilidade: foco visível, navegação por teclado
 ---
 
 ## 15. Demonstração
-*(~30 s de fala + 5 a 8 min ao vivo)*
+*(~30 s de fala + o vídeo)*
 
-"Agora vou mostrar o sistema funcionando. Ele sobe com dados de exemplo: 15 animais em estados variados, pedidos em andamento e um histórico de adoções e devoluções. Na tabela estão as contas para quem quiser testar depois."
+"Agora vou mostrar o sistema funcionando. Ele sobe com dados de exemplo: 15 animais em estados variados, pedidos em andamento e um histórico de adoções e devoluções. A tabela resume o que cada perfil pode fazer, e o vídeo mostra os três em ação. As contas de teste estão no README, para quem quiser testar depois."
 
-**[Ir para a aba do sistema e seguir o roteiro:]**
+**[Abrir o vídeo pelo link do slide.]**
+
+**[Se for mostrar ao vivo em vez do vídeo, seguir este roteiro:]**
 
 1. **Como adotante** (`professor@demo.local` / `12345678`): abrir o catálogo, clicar num animal, mostrar o painel e clicar em "Quero adotar". O animal continua no catálogo: o pedido não o reserva.
 2. **Como adotante**: digitar `/admin` na barra de endereço. A tela recusa o acesso.

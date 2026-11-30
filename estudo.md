@@ -866,7 +866,7 @@ _, err := tokens.Validar(token)   // o token "envelheceu" 2 horas em zero segund
 | Recurso | Para que | Onde |
 |---|---|---|
 | `INSERT ... ON CONFLICT (usuario_id) DO UPDATE` | "Upsert": cria se não existe, atualiza se já existe. Um adotante tem um cadastro só | `SalvarAdotante` |
-| Índice único **parcial** (`... WHERE status = 'em_analise'`) | Unicidade só para parte das linhas: um pedido *em análise* por animal, mas vários recusados | `init.sql` |
+| Índice único **parcial** (`... WHERE status = 'em_analise'`) | Unicidade só para parte das linhas: um pedido *em análise* por adotante e animal, mas vários recusados (D42) | `init.sql` |
 | `count(*) FILTER (WHERE d.tipo = 'adocao')` | Contar só as linhas que passam na condição, na mesma consulta | Indicadores |
 | `EXTRACT(EPOCH FROM fim - inicio) / 86400` | Diferença entre datas em dias (EPOCH dá segundos; um dia tem 86.400) | Tempo até a adoção |
 | `count(*) - count(DISTINCT animal_id)` | Total de entradas menos a primeira de cada animal = reentradas | Taxa de reentrada |
@@ -2010,6 +2010,7 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 
 - A equipe pode recusar um pedido sem escrever motivo (decisão D43). API, tela, testes, `docs/api.md` e `plano.md` atualizados. Cobertura total: 90,3%.
 - Slide 15 (Demonstração): o "roteiro sugerido" saiu, e no lugar entrou o link do vídeo de demonstração no Google Drive, que abre em outra aba.
+- Revisão da apresentação: a lista de códigos de erro do slide 8 ganhou o `422`, que a API usa para regra de negócio violada; as linhas de teste foram recontadas (2,6 mil, sem linhas vazias, o mesmo critério das 3,6 mil da aplicação); o roteiro do slide 15 passou a falar do vídeo e da tabela de perfis.
 - Slide 15: a tabela com e-mails e senhas das contas de demonstração saiu (elas continuam no README). No lugar, uma tabela simples com os três perfis (administrador, funcionário e adotante) e o que cada um pode fazer.
 
 **Próximo passo:** ensaiar a apresentação junto com a demonstração (seção 9.7). Antes, `docker compose down -v` e `docker compose up -d` para voltar aos dados do seed.
