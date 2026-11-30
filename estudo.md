@@ -2010,6 +2010,7 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 
 - A equipe pode recusar um pedido sem escrever motivo (decisão D43). API, tela, testes, `docs/api.md` e `plano.md` atualizados. Cobertura total: 90,3%.
 - Slide 15 (Demonstração): o "roteiro sugerido" saiu, e no lugar entrou o link do vídeo de demonstração no Google Drive, que abre em outra aba.
+- Slide 15: a tabela com e-mails e senhas das contas de demonstração saiu (elas continuam no README). No lugar, uma tabela simples com os três perfis (administrador, funcionário e adotante) e o que cada um pode fazer.
 
 **Próximo passo:** ensaiar a apresentação junto com a demonstração (seção 9.7). Antes, `docker compose down -v` e `docker compose up -d` para voltar aos dados do seed.
 
