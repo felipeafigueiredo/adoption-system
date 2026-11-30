@@ -293,9 +293,9 @@
       <div class="fluxo">
         <div class="etapa"><div class="bola">1</div><h3>Entrada</h3><p>O animal chega ao abrigo e ganha ficha, fotos e procedimentos de saúde.</p></div>
         <div class="etapa"><div class="bola">2</div><h3>Catálogo</h3><p>Disponível, aparece para o público com todos os detalhes.</p></div>
-        <div class="etapa"><div class="bola">3</div><h3>Pedido</h3><p>O adotante com cadastro completo pede o animal.</p></div>
+        <div class="etapa"><div class="bola">3</div><h3>Pedido</h3><p>O adotante pede o animal, que fica reservado e sai do catálogo.</p></div>
         <div class="etapa"><div class="bola">4</div><h3>Triagem</h3><p>Cadastro, moradia e histórico de devoluções avaliam o pedido.</p></div>
-        <div class="etapa"><div class="bola">5</div><h3>Aprovação</h3><p>A equipe decide; os demais pedidos do animal são encerrados.</p></div>
+        <div class="etapa"><div class="bola">5</div><h3>Aprovação</h3><p>A equipe decide; pedido, adoção e animal mudam juntos.</p></div>
         <div class="etapa fim"><div class="bola">✓</div><h3>Adoção</h3><p>Se houver devolução, o animal volta com nova entrada e histórico.</p></div>
       </div>
     </div>
@@ -388,7 +388,7 @@
           <div>&nbsp;</div>
           <div><span class="c"># 3. testes de ponta a ponta</span></div>
           <div><span class="p">$</span> docker compose --profile e2e \</div>
-          <div>&nbsp;&nbsp;&nbsp;&nbsp;run --rm cypress</div>
+          <div>&nbsp;&nbsp;&nbsp;&nbsp;run --rm e2e</div>
           <div>&nbsp;</div>
           <div><span class="c"># abre em http://localhost:3000</span></div>
         </div>
@@ -438,8 +438,8 @@
           <tr><td class="mono"><span class="verbo v-get">GET</span>/api/animais</td><td class="suave">público</td><td>Catálogo com filtros; a equipe vê também os indisponíveis</td></tr>
           <tr><td class="mono"><span class="verbo v-patch">PATCH</span>/api/animais/:id/status</td><td class="suave">equipe</td><td>Muda o estado do animal, só por transições permitidas</td></tr>
           <tr><td class="mono"><span class="verbo v-put">PUT</span>/api/adotantes/eu</td><td class="suave">adotante</td><td>Salva o cadastro; mudanças voltam a triagem para análise</td></tr>
-          <tr><td class="mono"><span class="verbo v-post">POST</span>/api/pedidos</td><td class="suave">adotante</td><td>Pede um animal disponível</td></tr>
-          <tr><td class="mono"><span class="verbo v-post">POST</span>/api/pedidos/:id/aprovar</td><td class="suave">equipe</td><td>Aprova se a triagem permitir e encerra os outros pedidos</td></tr>
+          <tr><td class="mono"><span class="verbo v-post">POST</span>/api/pedidos</td><td class="suave">adotante</td><td>Pede um animal disponível, que fica reservado</td></tr>
+          <tr><td class="mono"><span class="verbo v-post">POST</span>/api/pedidos/:id/aprovar</td><td class="suave">equipe</td><td>Aprova se a triagem permitir, tudo numa só transação</td></tr>
           <tr><td class="mono"><span class="verbo v-post">POST</span>/api/adocoes/:id/devolucao</td><td class="suave">equipe</td><td>Registra a devolução e reabre o animal com nova entrada</td></tr>
           <tr><td class="mono"><span class="verbo v-get">GET</span>/api/indicadores</td><td class="suave">administrador</td><td>Indicadores do abrigo, liga e desliga por configuração</td></tr>
         </tbody>
@@ -552,7 +552,7 @@
       <div class="grade g3" style="margin-top:34px;gap:22px">
         <div class="cartao" style="padding:24px 28px"><p><strong>Triagem por regras</strong>: cadastro completo, triagem aprovada, moradia compatível e limite de devoluções. Uma regra reprovada barra a aprovação.</p></div>
         <div class="cartao" style="padding:24px 28px"><p><strong>Cadastro alterado volta à análise</strong>: quem muda os dados precisa de nova avaliação da equipe.</p></div>
-        <div class="cartao" style="padding:24px 28px"><p><strong>Um animal, uma adoção</strong>: ao aprovar, os outros pedidos daquele animal são encerrados na mesma transação.</p></div>
+        <div class="cartao" style="padding:24px 28px"><p><strong>Um pedido por vez</strong>: o animal fica reservado no primeiro pedido, e um índice único no banco impede um segundo em análise.</p></div>
       </div>
     </div>
   </section>

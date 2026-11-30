@@ -1667,6 +1667,7 @@ web/
 db/seed.sql                     dados de demonstração (D35)
 docs/padroes.md                 os padrões: problema, solução, código, consequências
 apresentacao/index.html         slides da apresentação (abre direto no navegador)
+apresentacao/roteiro.md         sugestão de fala para cada slide, roteiro da demo e perguntas prováveis
 ```
 
 O `docker-compose.yml` ganhou os serviços `web` (com IP fixo) e `e2e` (perfil `e2e`), e uma rede com faixa de IPs definida (`172.28.0.0/24`), necessária para o IP fixo.
@@ -1964,6 +1965,13 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 - Apresentação em slides em [apresentacao/index.html](apresentacao/index.html): um único arquivo HTML, sem nada baixado da internet (a mesma ideia da CSP, e funciona sem rede no dia). Abre com dois cliques. Navega com as setas, espaço ou os botões no canto; `F` liga a tela cheia. Os slides têm sempre 1600x900 e são escalados para caber em qualquer tela, como um projetor.
 - Sequência dos slides: problema → perfis → jornada da adoção → arquitetura → contêineres → camadas → API → segurança → estados do animal → padrões → testes → CI → front-end → contas de demonstração → aprendizados.
 - Os números dos slides vieram do próprio projeto, medidos na hora: 117 funções de teste e 162 subtestes em Go, cobertura de 90,0%, 27 rotas, cerca de 3,6 mil linhas de Go na aplicação e 2,5 mil de testes, 5 cenários Cypress. Os estados e as regras de triagem citados foram conferidos com `domain/status.go` e `triagem/triagem.go`. Se o código mudar, refazer a contagem com o comando da seção 9.3.
+
+- Roteiro de fala em [apresentacao/roteiro.md](apresentacao/roteiro.md): uma sugestão de fala para cada slide, com tempo estimado (cerca de 15 minutos, mais a demonstração), a demo ao vivo encaixada no slide 15 e respostas para perguntas prováveis.
+- Ao escrever o roteiro, cada afirmação foi conferida no código e apareceram três erros nos slides, já corrigidos:
+  - **Cobertura.** O mínimo exigido pelo CI é 60% (`COBERTURA_MINIMA`); 90% é o valor alcançado.
+  - **Aprovação.** Ela **não** "encerra os outros pedidos do animal", porque esses pedidos nem podem existir: pela RN07, um animal tem no máximo um pedido em análise, já que fica reservado no primeiro pedido e o índice único parcial barra um segundo. A aprovação é uma transação só: pedido aprovado, adoção criada, desfecho da entrada e animal adotado.
+  - **Comando do Cypress.** O slide de contêineres dizia `docker compose --profile e2e run --rm cypress`, mas o serviço no `docker-compose.yml` se chama `e2e`; corrigido para `run --rm e2e`.
+  - **Lição:** texto de apresentação também precisa ser conferido com o código, como um teste.
 
 **Próximo passo:** ensaiar a apresentação junto com a demonstração (seção 9.7). Antes, `docker compose down -v` e `docker compose up -d` para voltar aos dados do seed.
 
