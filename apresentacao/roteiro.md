@@ -226,20 +226,15 @@ Também houve cuidado com acessibilidade: foco visível, navegação por teclado
 ---
 
 ## 15. Demonstração
-*(~30 s de fala + o vídeo)*
+*(~30 s de fala + a demonstração)*
 
-"Agora vou mostrar o sistema funcionando. Ele sobe com dados de exemplo: 15 animais em estados variados, pedidos em andamento e um histórico de adoções e devoluções. A tabela resume o que cada perfil pode fazer, e o vídeo mostra os três em ação. As contas de teste estão no README, para quem quiser testar depois."
+"Agora vou mostrar uma adoção do começo ao fim. Primeiro, como gestor do abrigo, cadastro um animal. Depois entro como adotante e peço a adoção pelo catálogo. Por fim, volto como gestor e aprovo o pedido."
 
-**[Abrir o vídeo pelo link do slide.]**
+**[Ir para a aba do sistema, ou abrir o vídeo pelo link do slide.]**
 
-**[Se for mostrar ao vivo em vez do vídeo, seguir este roteiro:]**
-
-1. **Como adotante** (`professor@demo.local` / `12345678`): abrir o catálogo, clicar num animal, mostrar o painel e clicar em "Quero adotar". O animal continua no catálogo: o pedido não o reserva.
-2. **Como adotante**: digitar `/admin` na barra de endereço. A tela recusa o acesso.
-3. **Como funcionário** (`funcionario@abrigo.local` / `func-demo-123`): em Pedidos aparecem todas as solicitações. O Simba tem dois pedidos em análise, do João e da Maria. Abrir "Ver triagem" no do João: a triagem pendente barra a aprovação. Aprovar o da Maria e mostrar que o do João foi recusado com o motivo "o animal foi adotado por outra pessoa". Depois, aprovar o pedido do professor e mostrar o animal como Adotado.
-4. **Como funcionário**: em Adotantes, registrar uma devolução com motivo. O animal volta ao catálogo e a ficha mostra a nova entrada.
-5. **Como administrador** (`admin@abrigo.local` / `admin-demo-123`): abrir o Painel e mostrar que os indicadores mudaram.
-6. **[Se houver tempo]** No GitHub, abrir o último pipeline verde e mostrar o vídeo do Cypress.
+1. **Como gestor** (`funcionario@abrigo.local` / `func-demo-123`): em Animais, "Novo animal". Preencher o nome e a espécie e escolher a condição de saúde "saudável", para ele entrar como Disponível. Salvar e mostrar o animal na lista.
+2. **Como adotante** (`professor@demo.local` / `12345678`, cadastro completo e triagem aprovada): abrir o catálogo, clicar no animal novo, mostrar o painel com os detalhes e clicar em "Quero adotar". O animal continua no catálogo: o pedido não o reserva.
+3. **Como gestor**: em Pedidos aparecem todas as solicitações. No pedido do professor, abrir "Ver triagem" (todas as regras passam) e clicar em "Aprovar". Em Animais, o animal aparece como Adotado, e ele sai do catálogo.
 
 **[Voltar para a apresentação.]**
 

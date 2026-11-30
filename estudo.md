@@ -2010,6 +2010,7 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 
 - A equipe pode recusar um pedido sem escrever motivo (decisão D43). API, tela, testes, `docs/api.md` e `plano.md` atualizados. Cobertura total: 90,3%.
 - Slide 15 (Demonstração): o "roteiro sugerido" saiu, e no lugar entrou o link do vídeo de demonstração no Google Drive, que abre em outra aba.
+- Slide 15: a tabela de perfis saiu (o conteúdo fica só no slide 3). O slide ficou com um texto breve sobre a demonstração (o gestor cadastra um animal, o adotante pede a adoção e o gestor aprova) e o link do vídeo. O roteiro de fala segue o mesmo fluxo.
 - Revisão da apresentação: a lista de códigos de erro do slide 8 ganhou o `422`, que a API usa para regra de negócio violada; as linhas de teste foram recontadas (2,6 mil, sem linhas vazias, o mesmo critério das 3,6 mil da aplicação); o roteiro do slide 15 passou a falar do vídeo e da tabela de perfis.
 - Slide 15: a tabela com e-mails e senhas das contas de demonstração saiu (elas continuam no README). No lugar, uma tabela simples com os três perfis (administrador, funcionário e adotante) e o que cada um pode fazer.
 
