@@ -75,8 +75,8 @@ Um sistema web que acompanhe o animal da entrada até o desfecho, com foco em ad
 | HU02 | Como funcionário, quero registrar a reentrada de um animal | Entrada nova ligada ao mesmo animal |
 | HU03 | Como visitante, quero ver os animais disponíveis com fotos | Lista com filtro por espécie; só status `disponivel` |
 | HU04 | Como adotante, quero criar minha conta e preencher meu cadastro | Conta com papel `adotante`; senha com mínimo de 8 caracteres |
-| HU05 | Como adotante, quero pedir a adoção de um animal | Animal passa a `reservado`; pedido fica `em_analise` |
-| HU06 | Como funcionário, quero aprovar ou recusar um pedido | Triagem do adotante; aprovação gera adoção e desfecho; recusa devolve o animal a `disponivel` |
+| HU05 | Como adotante, quero pedir a adoção de um animal | Pedido fica `em_analise`; o animal segue `disponivel` no catálogo até a aprovação |
+| HU06 | Como funcionário, quero aprovar ou recusar um pedido | Triagem do adotante; aprovação gera adoção e desfecho; recusa, com motivo opcional, não muda o animal |
 | HU07 | Como funcionário, quero registrar uma devolução | Ligada à adoção e ao adotante; motivo obrigatório; gera nova entrada com origem "Devolução" |
 | HU08 | Como funcionário, quero registrar vacinas, castração e tratamentos | Procedimento com data; castração no abrigo muda o estado para `sim` |
 | HU09 | Como funcionário, quero registrar o desfecho de uma entrada | Tipo e data; tempo de permanência calculado |
@@ -165,8 +165,8 @@ Tempo de permanência = `desfecho.data − entrada.data_hora`, calculado na cons
 | RN04 | Castração tem três estados. |
 | RN05 | Só animais `disponivel` podem receber pedido de adoção. |
 | RN06 | Só adotante com triagem `aprovado` pode ter pedido aprovado. |
-| RN07 | Um animal tem no máximo um pedido `em_analise` por vez. |
-| RN08 | Aprovar um pedido cria a adoção, o desfecho `adocao` da entrada aberta e muda o animal para `adotado`, numa única transação. |
+| RN07 | Um animal pode ter vários pedidos `em_analise`, mas cada adotante só um por animal. Aprovar um recusa os outros. |
+| RN08 | Aprovar um pedido cria a adoção, o desfecho `adocao` da entrada aberta, muda o animal para `adotado` e recusa os outros pedidos em análise do animal, numa única transação. |
 | RN09 | Devolução exige adoção existente, motivo e condição de saúde do animal; gera nova entrada com origem `devolucao` e o animal volta a `disponivel` (ou `em_tratamento`, pela RN13). |
 | RN10 | Um animal só tem uma entrada aberta (sem desfecho) por vez. |
 | RN11 | Transições de status seguem a máquina de estados (seção 4). Transição inválida retorna 409. |
@@ -329,7 +329,7 @@ Base: `/api`. JSON em todas as respostas. Erros no formato `{"erro": "mensagem"}
 | GET | `/pedidos` | adotante (os seus), funcionário, admin (todos) | Lista pedidos | 200 |
 | GET | `/pedidos/:id/triagem` | funcionário, admin | Resultado das regras de triagem, com os motivos | 200, 404 |
 | POST | `/pedidos/:id/aprovar` | funcionário, admin | Aprova e gera a adoção | 200, 404, 409, 422 |
-| POST | `/pedidos/:id/recusar` | funcionário, admin | Recusa com motivo | 200, 404, 409 |
+| POST | `/pedidos/:id/recusar` | funcionário, admin | Recusa, com motivo opcional | 200, 404, 409 |
 | GET | `/adocoes` | adotante (as suas), funcionário, admin | Lista adoções | 200 |
 | POST | `/adocoes/:id/devolucao` | funcionário, admin | Registra devolução e reentrada | 201, 400, 404, 409 |
 | GET | `/indicadores` | admin | Os quatro indicadores | 200 |

@@ -66,9 +66,9 @@ CREATE TABLE pedido_adocao (
     criado_em     TIMESTAMPTZ NOT NULL DEFAULT now(),
     motivo_recusa TEXT NOT NULL DEFAULT ''
 );
--- RN07: no máximo um pedido em análise por animal
-CREATE UNIQUE INDEX um_pedido_em_analise_por_animal
-    ON pedido_adocao (animal_id) WHERE status = 'em_analise';
+-- RN07: o animal pode ter vários pedidos em análise, mas cada adotante só um por animal
+CREATE UNIQUE INDEX um_pedido_em_analise_por_adotante_e_animal
+    ON pedido_adocao (adotante_id, animal_id) WHERE status = 'em_analise';
 
 -- ---------- Entrada (cada chegada ao abrigo) ----------
 CREATE TABLE entrada (

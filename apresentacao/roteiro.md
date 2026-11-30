@@ -57,9 +57,9 @@ Um detalhe importante: ninguém se cadastra como funcionário. Quem cria a conta
 
 1. O animal **entra** no abrigo e ganha uma ficha com fotos e procedimentos de saúde.
 2. Quando está disponível, aparece no **catálogo** público.
-3. Um adotante faz o **pedido**, e o animal fica reservado e sai do catálogo.
+3. Um adotante faz o **pedido**. O animal continua no catálogo, e outras pessoas também podem pedi-lo.
 4. A **triagem** avalia o pedido: cadastro, moradia e histórico de devoluções.
-5. A equipe **aprova**. Pedido, adoção e animal mudam juntos, numa única operação.
+5. A equipe **aprova** um dos pedidos. Os outros pedidos daquele animal são recusados na mesma operação.
 6. A **adoção** é registrada.
 
 E se a adoção não der certo, a devolução não apaga nada: o animal volta com uma nova entrada e o histórico completo."
@@ -123,8 +123,8 @@ O **login** troca e-mail e senha por um token que vale uma hora. O **catálogo**
 Algumas rotas mostram regras de negócio:
 - **mudar o status** do animal só aceita transições permitidas;
 - **salvar o cadastro** do adotante volta a triagem para análise;
-- **pedir** um animal o deixa reservado;
-- **aprovar** um pedido só funciona se a triagem permitir, e tudo é gravado numa única transação;
+- **pedir** um animal não o tira do catálogo: vários adotantes podem pedir o mesmo;
+- **aprovar** um pedido só funciona se a triagem permitir, e numa única transação o animal vira adotado e os outros pedidos dele são recusados;
 - a **devolução** reabre o animal com uma nova entrada.
 
 A coluna do meio mostra quem pode acessar cada rota, e isso é conferido no servidor.
@@ -155,14 +155,14 @@ Os erros vêm sempre no mesmo formato JSON, e cada código HTTP tem um significa
 
 "Uma parte central das regras de negócio é o ciclo de vida do animal.
 
-Ele pode estar **em tratamento**, **disponível**, **reservado** quando há um pedido, ou **adotado**. Só existem alguns caminhos entre esses estados. Se um pedido é recusado, o animal volta para disponível. Se há devolução, ele também volta, com uma nova entrada e o motivo registrado.
+Ele pode estar **em tratamento**, **disponível** ou **adotado**. Só existem alguns caminhos entre esses estados. Enquanto há pedidos em análise, o animal segue disponível no catálogo. Só a aprovação o leva para adotado. Se há devolução, ele volta, com uma nova entrada e o motivo registrado.
 
 Qualquer tentativa de pular etapas, como adotar um animal em tratamento, é recusada com uma mensagem clara.
 
 Embaixo estão três regras importantes:
 - a triagem é feita por regras, e basta uma reprovada para barrar a aprovação;
 - quem altera o cadastro volta para análise, então não dá para ser aprovado e depois mudar os dados;
-- um animal só tem um pedido em análise por vez: no primeiro pedido ele fica reservado, e um índice único no banco impede um segundo, mesmo que alguém tente direto pela API."
+- um animal, uma adoção: vários adotantes podem pedir o mesmo animal, mas ao aprovar um pedido os outros são recusados na mesma transação. E um índice único no banco impede que a mesma pessoa peça o mesmo animal duas vezes."
 
 ---
 
@@ -193,7 +193,7 @@ Os testes de **integração** exercitam as rotas da API contra um PostgreSQL de 
 
 Os testes de **ponta a ponta** usam o Cypress com o sistema inteiro no ar. Eles fazem o cadastro, o pedido, a aprovação e a devolução, e tentam acessos indevidos.
 
-Em números: 117 funções de teste em Go, com 162 cenários, e 90% de cobertura da API. O CI barra qualquer envio abaixo de 60%."
+Em números: 120 funções de teste em Go, com 164 cenários, e 90% de cobertura da API. O CI barra qualquer envio abaixo de 60%."
 
 ---
 
@@ -232,9 +232,9 @@ Também houve cuidado com acessibilidade: foco visível, navegação por teclado
 
 **[Ir para a aba do sistema e seguir o roteiro:]**
 
-1. **Como adotante** (`professor@demo.local` / `12345678`): abrir o catálogo, clicar num animal, mostrar o painel e clicar em "Quero adotar". O animal sai do catálogo porque ficou reservado.
+1. **Como adotante** (`professor@demo.local` / `12345678`): abrir o catálogo, clicar num animal, mostrar o painel e clicar em "Quero adotar". O animal continua no catálogo: o pedido não o reserva.
 2. **Como adotante**: digitar `/admin` na barra de endereço. A tela recusa o acesso.
-3. **Como funcionário** (`funcionario@abrigo.local` / `func-demo-123`): em Pedidos, abrir "Ver triagem" no pedido do João. A triagem pendente barra a aprovação. Depois, aprovar o pedido do professor e mostrar o animal como Adotado.
+3. **Como funcionário** (`funcionario@abrigo.local` / `func-demo-123`): em Pedidos aparecem todas as solicitações. O Simba tem dois pedidos em análise, do João e da Maria. Abrir "Ver triagem" no do João: a triagem pendente barra a aprovação. Aprovar o da Maria e mostrar que o do João foi recusado com o motivo "o animal foi adotado por outra pessoa". Depois, aprovar o pedido do professor e mostrar o animal como Adotado.
 4. **Como funcionário**: em Adotantes, registrar uma devolução com motivo. O animal volta ao catálogo e a ficha mostra a nova entrada.
 5. **Como administrador** (`admin@abrigo.local` / `admin-demo-123`): abrir o Painel e mostrar que os indicadores mudaram.
 6. **[Se houver tempo]** No GitHub, abrir o último pipeline verde e mostrar o vídeo do Cypress.
@@ -273,6 +273,6 @@ Obrigado. Fico à disposição para perguntas."
 - **"Onde fica o token no navegador?"** No `sessionStorage`: some quando a aba fecha e não vai sozinho em requisições, como faria um cookie. A CSP restritiva reduz o risco de um script injetado lê-lo.
 - **"E se o token vazar?"** Ele vale só uma hora. Para revogar antes disso seria preciso uma lista de bloqueio, que ficou fora do escopo.
 - **"Por que o adotante pode pedir antes de a triagem ser aprovada?"** É o fluxo natural: a pessoa se cadastra e pede, e a equipe avalia tudo de uma vez. A aprovação é que exige a triagem aprovada.
-- **"E se dois adotantes pedirem o mesmo animal ao mesmo tempo?"** Só um pedido em análise é aceito por animal. Um índice único no banco garante isso mesmo na disputa, e o segundo recebe 409 (conflito).
+- **"E se dois adotantes pedirem o mesmo animal?"** Os dois pedidos ficam em análise e a equipe escolhe. Ao aprovar um, os outros são recusados na mesma transação. Se dois funcionários aprovarem pedidos diferentes do mesmo animal ao mesmo tempo, só o primeiro consegue passar o animal de disponível para adotado. O segundo recebe 409 e nada dele é gravado.
 - **"E se dois funcionários aprovarem o mesmo pedido ao mesmo tempo?"** A aprovação só altera o pedido se ele ainda estiver "em análise", dentro de uma transação. O segundo recebe 409.
 - **"O que é preciso para rodar?"** Só o Docker: copiar o `.env.example` para `.env` e rodar `docker compose up -d`.

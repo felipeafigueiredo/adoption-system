@@ -41,11 +41,11 @@ Formatos: datas sem hora como `"2024-03-01"`; data e hora como `"2026-11-29T14:3
 | PUT | `/adotantes/eu` | adotante | Cria ou atualiza o próprio cadastro. A triagem volta para `pendente` | 200, 400, 409 |
 | GET | `/adotantes?triagem=` | equipe | Lista adotantes, com filtro opcional pela triagem | 200, 400 |
 | PATCH | `/adotantes/:id/triagem` | equipe | `pendente`, `aprovado` ou `reprovado` | 200, 400, 404 |
-| POST | `/pedidos` | adotante | Pede um animal disponível; ele fica `reservado` | 201, 400, 404, 409, 422 |
+| POST | `/pedidos` | adotante | Pede um animal disponível. Ele segue no catálogo e pode receber outros pedidos; o mesmo adotante não pede o mesmo animal duas vezes (409) | 201, 400, 404, 409, 422 |
 | GET | `/pedidos?status=` | logado | Equipe vê todos; adotante, só os seus | 200, 400 |
 | GET | `/pedidos/:id/triagem` | equipe | Resultado das regras de triagem, com os motivos | 200, 404 |
-| POST | `/pedidos/:id/aprovar` | equipe | Cria a adoção, encerra a entrada e marca o animal `adotado` | 200, 404, 409, 422 |
-| POST | `/pedidos/:id/recusar` | equipe | Recusa com `motivo`; o animal volta a `disponivel` | 200, 400, 404, 409 |
+| POST | `/pedidos/:id/aprovar` | equipe | Cria a adoção, encerra a entrada, marca o animal `adotado` e recusa os outros pedidos em análise do animal | 200, 404, 409, 422 |
+| POST | `/pedidos/:id/recusar` | equipe | Recusa o pedido. O `motivo` é opcional (o corpo pode vir vazio); o animal não muda | 200, 400, 404, 409 |
 | GET | `/adocoes` | logado | Equipe vê todas; adotante, só as suas. Cada uma traz a `devolucao`, se houver | 200 |
 | POST | `/adocoes/:id/devolucao` | equipe | Registra a devolução e a nova entrada (origem `devolucao`) | 201, 400, 404, 409 |
 | GET | `/indicadores` | admin | Os quatro indicadores. Só existe com `FEATURE_INDICADORES=true` | 200, 401, 403, 404 |
@@ -160,7 +160,7 @@ curl -i -X PATCH $B/adotantes/1/triagem \
 curl -i -X POST $B/pedidos \
   -H "Authorization: Bearer $ANA" -H 'Content-Type: application/json' -d '{"animal_id":2}'          # 201
 
-# Equipe confere a triagem e aprova (ou recusa com motivo)
+# Equipe confere a triagem e aprova (ou recusa, com motivo opcional)
 curl -s $B/pedidos/1/triagem -H "Authorization: Bearer $TOKEN"     # {"aprovado":true,"motivos":[]}
 curl -i -X POST $B/pedidos/1/aprovar -H "Authorization: Bearer $TOKEN"                               # 200
 curl -i -X POST $B/pedidos/1/recusar -H "Authorization: Bearer $TOKEN" \

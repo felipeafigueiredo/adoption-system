@@ -17,8 +17,12 @@ const (
 // para cada status, a lista de status para os quais ele pode ir.
 // Toda mudança de status do sistema passa por aqui (RN11).
 // Regra nova = mudar uma linha desta tabela, sem caçar "if status == ..." pelo código.
+//
+// O pedido de adoção não reserva o animal: ele continua disponível no catálogo
+// até a aprovação, que o leva direto de disponível para adotado (RN08).
+// "Reservado" segue na tabela porque faz parte dos status pedidos na especificação.
 var transicoes = map[StatusAnimal][]StatusAnimal{
-	StatusDisponivel:   {StatusEmTratamento, StatusReservado, StatusForaDoAbrigo},
+	StatusDisponivel:   {StatusEmTratamento, StatusReservado, StatusAdotado, StatusForaDoAbrigo},
 	StatusEmTratamento: {StatusDisponivel, StatusForaDoAbrigo},
 	StatusReservado:    {StatusDisponivel, StatusAdotado},
 	StatusAdotado:      {StatusDisponivel, StatusEmTratamento},

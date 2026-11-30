@@ -10,12 +10,13 @@ import (
 func TestStatus_TransicoesPermitidas(t *testing.T) {
 	permitidas := []struct{ de, para StatusAnimal }{
 		{StatusDisponivel, StatusEmTratamento},   // adoeceu no abrigo
-		{StatusDisponivel, StatusReservado},      // recebeu pedido de adoção
+		{StatusDisponivel, StatusReservado},      // reserva (status da especificação)
+		{StatusDisponivel, StatusAdotado},        // pedido aprovado (o pedido não reserva)
 		{StatusDisponivel, StatusForaDoAbrigo},   // transferência, óbito, devolução ao tutor
 		{StatusEmTratamento, StatusDisponivel},   // recuperou
 		{StatusEmTratamento, StatusForaDoAbrigo}, // óbito durante tratamento
-		{StatusReservado, StatusDisponivel},      // pedido recusado
-		{StatusReservado, StatusAdotado},         // pedido aprovado
+		{StatusReservado, StatusDisponivel},      // reserva desfeita
+		{StatusReservado, StatusAdotado},         // reserva vira adoção
 		{StatusAdotado, StatusDisponivel},        // devolvido, saudável
 		{StatusAdotado, StatusEmTratamento},      // devolvido, precisando de cuidado
 		{StatusForaDoAbrigo, StatusDisponivel},   // reentrada, saudável
@@ -32,7 +33,6 @@ func TestStatus_TransicoesProibidas(t *testing.T) {
 	proibidas := []struct{ de, para StatusAnimal }{
 		{StatusEmTratamento, StatusReservado},  // não se adota animal em tratamento
 		{StatusEmTratamento, StatusAdotado},    // idem
-		{StatusDisponivel, StatusAdotado},      // adoção sempre passa por um pedido
 		{StatusReservado, StatusForaDoAbrigo},  // há um pedido em aberto
 		{StatusReservado, StatusEmTratamento},  // idem
 		{StatusAdotado, StatusReservado},       // já foi adotado

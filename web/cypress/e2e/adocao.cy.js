@@ -40,7 +40,7 @@ describe('Fluxo de adoção', () => {
     cy.get('[data-cy=painel-animal]').should('contain', nomeAnimal).and('contain', 'Gato')
     cy.get('[data-cy=painel-animal] [data-cy=btn-adotar]').click()
     cy.get('[data-cy=mensagem]').should('contain', 'Pedido enviado')
-    cy.contains('[data-cy=card-animal]', nomeAnimal).should('not.exist') // reservado: sai do catálogo
+    cy.contains('[data-cy=card-animal]', nomeAnimal).should('exist') // o pedido não reserva: segue no catálogo
     cy.sair()
 
     // 4. A equipe vê que a triagem não aprova, aprova a triagem e depois o pedido
@@ -57,10 +57,13 @@ describe('Fluxo de adoção', () => {
     cy.contains('[data-cy=pedido]', nomeAnimal).find('[data-cy=btn-aprovar]').click()
     cy.get('[data-cy=mensagem]').should('contain', 'Adoção aprovada')
 
-    // 5. O animal aparece como adotado na lista do abrigo
+    // 5. O animal aparece como adotado na lista do abrigo e sai do catálogo
     cy.get('[data-cy=menu-animais]').click()
     cy.contains('[data-cy=linha-animal]', nomeAnimal).should('contain', 'Adotado')
     cy.sair()
+    cy.visit('/')
+    cy.get('[data-cy=card-animal]').should('have.length.greaterThan', 0)
+    cy.contains('[data-cy=card-animal]', nomeAnimal).should('not.exist')
 
     // 6. E a pessoa vê a adoção na área dela
     cy.entrar(email, senha)

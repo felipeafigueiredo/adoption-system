@@ -121,19 +121,14 @@ func lerPedido(scan func(...any) error) (domain.PedidoAdocao, error) {
 }
 
 func (r *AdocaoPostgres) CriarPedido(ctx context.Context, p *domain.PedidoAdocao) error {
-	return emTransacao(ctx, r.db, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx,
-			`INSERT INTO pedido_adocao (adotante_id, animal_id, status) VALUES ($1, $2, 'em_analise')
-			 RETURNING id, status, criado_em`,
-			p.AdotanteID, p.AnimalID).Scan(&p.ID, &p.Status, &p.CriadoEm)
-		if violacaoUnica(err) { // índice único parcial: um pedido em análise por animal (RN07)
-			return erroPedidoEmAnalise
-		}
-		if err != nil {
-			return err
-		}
-		return mudarStatus(ctx, tx, p.AnimalID, domain.StatusDisponivel, domain.StatusReservado)
-	})
+	err := r.db.QueryRowContext(ctx,
+		`INSERT INTO pedido_adocao (adotante_id, animal_id, status) VALUES ($1, $2, 'em_analise')
+		 RETURNING id, status, criado_em`,
+		p.AdotanteID, p.AnimalID).Scan(&p.ID, &p.Status, &p.CriadoEm)
+	if violacaoUnica(err) { // índice único parcial: um pedido em análise por adotante e animal (RN07)
+		return erroPedidoEmAnalise
+	}
+	return err
 }
 
 func (r *AdocaoPostgres) BuscarPedido(ctx context.Context, id int64) (domain.PedidoAdocao, error) {
@@ -198,17 +193,20 @@ func (r *AdocaoPostgres) AprovarPedido(ctx context.Context, a *domain.Adocao) er
 		if err != nil {
 			return err
 		}
-		return mudarStatus(ctx, tx, a.AnimalID, domain.StatusReservado, domain.StatusAdotado)
+		if err := mudarStatus(ctx, tx, a.AnimalID, domain.StatusDisponivel, domain.StatusAdotado); err != nil {
+			return err
+		}
+		// Um animal, uma adoção: os outros pedidos dele em análise são recusados juntos.
+		_, err = tx.ExecContext(ctx,
+			`UPDATE pedido_adocao SET status = 'recusado', motivo_recusa = $3
+			 WHERE animal_id = $1 AND id <> $2 AND status = 'em_analise'`,
+			a.AnimalID, a.PedidoID, MotivoAnimalAdotado)
+		return err
 	})
 }
 
-func (r *AdocaoPostgres) RecusarPedido(ctx context.Context, pedidoID, animalID int64, motivo string) error {
-	return emTransacao(ctx, r.db, func(tx *sql.Tx) error {
-		if err := decidirPedido(ctx, tx, pedidoID, domain.PedidoRecusado, motivo); err != nil {
-			return err
-		}
-		return mudarStatus(ctx, tx, animalID, domain.StatusReservado, domain.StatusDisponivel)
-	})
+func (r *AdocaoPostgres) RecusarPedido(ctx context.Context, pedidoID int64, motivo string) error {
+	return decidirPedido(ctx, r.db, pedidoID, domain.PedidoRecusado, motivo)
 }
 
 // ---------- Adoções e devoluções ----------

@@ -4,7 +4,7 @@ import { Mensagem, useCarregar } from '../componentes/Comuns.jsx'
 import { STATUS_PEDIDO, dataBR, opcoes } from '../rotulos.jsx'
 
 export default function AbrigoPedidos() {
-  const [status, setStatus] = useState('em_analise')
+  const [status, setStatus] = useState('') // abre em "Todos": a equipe vê todas as solicitações
   const [msg, setMsg] = useState(null)
   const { dados: pedidos, recarregar } = useCarregar(() => api(`/pedidos${status ? `?status=${status}` : ''}`), [status])
 
@@ -34,14 +34,21 @@ export default function AbrigoPedidos() {
       {pedidos?.length === 0 && <p>Nenhum pedido com esse status.</p>}
       <ul className="lista">
         {pedidos?.map((p) => (
-          <Pedido key={p.id} pedido={p} executar={executar} />
+          <Pedido key={p.id} pedido={p} executar={executar} concorrentes={concorrentes(pedidos, p)} />
         ))}
       </ul>
     </section>
   )
 }
 
-function Pedido({ pedido: p, executar }) {
+// concorrentes: quantos OUTROS pedidos em análise existem para o mesmo animal.
+// Ao aprovar um, a API recusa os outros na mesma transação.
+function concorrentes(pedidos, p) {
+  if (p.status !== 'em_analise') return 0
+  return pedidos.filter((o) => o.id !== p.id && o.animal_id === p.animal_id && o.status === 'em_analise').length
+}
+
+function Pedido({ pedido: p, executar, concorrentes }) {
   const [triagem, setTriagem] = useState(null)
   const [motivo, setMotivo] = useState('')
 
@@ -59,13 +66,19 @@ function Pedido({ pedido: p, executar }) {
       {dataBR(p.criado_em)} · <span className={`selo pedido-${p.status}`}>{STATUS_PEDIDO[p.status]}</span>
       {p.motivo_recusa && <div className="dica">Motivo da recusa: {p.motivo_recusa}</div>}
 
+      {concorrentes > 0 && (
+        <div className="dica" data-cy="pedido-concorrentes">
+          {concorrentes === 1 ? 'Há outro pedido' : `Há outros ${concorrentes} pedidos`} em análise para este animal;
+          aprovar este recusa {concorrentes === 1 ? 'o outro' : 'os outros'}.
+        </div>
+      )}
       {p.status === 'em_analise' && (
         <div className="acoes">
           <button className="secundario" onClick={verTriagem} data-cy="btn-triagem">Ver triagem</button>
           <button onClick={() => executar(() => api(`/pedidos/${p.id}/aprovar`, { metodo: 'POST' }), 'Adoção aprovada!')} data-cy="btn-aprovar">
             Aprovar
           </button>
-          <input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo da recusa" data-cy="motivo-recusa" />
+          <input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo da recusa (opcional)" data-cy="motivo-recusa" />
           <button className="perigo" onClick={() => executar(() => api(`/pedidos/${p.id}/recusar`, { metodo: 'POST', corpo: { motivo } }), 'Pedido recusado.')} data-cy="btn-recusar">
             Recusar
           </button>

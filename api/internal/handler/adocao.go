@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"errors"
+	"io"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -42,7 +44,7 @@ type pedidoRequest struct {
 }
 
 type recusaRequest struct {
-	Motivo string `json:"motivo"` // obrigatório: checado no service
+	Motivo string `json:"motivo"` // opcional
 }
 
 type devolucaoRequest struct {
@@ -173,7 +175,8 @@ func (h *AdocaoHandler) Recusar(c *gin.Context) {
 		return
 	}
 	var req recusaRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	// Corpo vazio vale: o motivo é opcional. JSON quebrado continua 400.
+	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
 		jsonInvalido(c)
 		return
 	}

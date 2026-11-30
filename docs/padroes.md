@@ -66,13 +66,13 @@ Como no slide do xadrez: a `Peca` tinha uma lista de `MovimentoStrategy`, e a Ra
 
 ## State: status do animal
 
-**Problema.** O animal passa por disponível, em tratamento, reservado, adotado e fora do abrigo. Nem toda transição faz sentido: um animal reservado não pode sair do abrigo, e um adotado não pode ser reservado. Espalhar `if status == ...` pelos services deixaria regras repetidas e fáceis de esquecer.
+**Problema.** O animal passa por disponível, em tratamento, reservado, adotado e fora do abrigo. Nem toda transição faz sentido: um animal em tratamento não pode ser adotado, e um adotado não pode ser reservado. Espalhar `if status == ...` pelos services deixaria regras repetidas e fáceis de esquecer.
 
 **Solução.** Uma tabela de transições no domínio. É uma versão enxuta do padrão (uma tabela em vez de uma classe por estado), suficiente para cinco estados:
 
 ```go
 var transicoes = map[StatusAnimal][]StatusAnimal{
-    StatusDisponivel:   {StatusEmTratamento, StatusReservado, StatusForaDoAbrigo},
+    StatusDisponivel:   {StatusEmTratamento, StatusReservado, StatusAdotado, StatusForaDoAbrigo},
     StatusEmTratamento: {StatusDisponivel, StatusForaDoAbrigo},
     StatusReservado:    {StatusDisponivel, StatusAdotado},
     StatusAdotado:      {StatusDisponivel, StatusEmTratamento},
@@ -85,6 +85,7 @@ novo, err := animal.Status.IrPara(domain.StatusAdotado) // proibido → ErrConfl
 **Consequências.**
 - ✅ A regra "quem pode ir para onde" está em um lugar só e tem 20 casos de teste (feitos com TDD).
 - ✅ Todos os fluxos (pedido, aprovação, recusa, desfecho, reentrada, devolução) passam por `IrPara`.
+- ✅ Mudar a regra do pedido (o animal segue disponível até a aprovação) foi acrescentar `StatusAdotado` na linha de `StatusDisponivel`.
 - ⚠️ A tabela diz o que é *possível*, não o que cada operação *deve* fazer. A troca manual de status precisou de uma regra própria (erro E11 do `estudo.md`).
 
 ---

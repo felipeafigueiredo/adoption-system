@@ -229,7 +229,7 @@ Esta é a parte mais importante para a prova. Os conceitos estão agrupados por 
   | 401 Unauthorized | Não sei quem você é | Sem token ou token inválido |
   | 403 Forbidden | Sei quem você é, mas não pode | Adotante tentando aprovar adoção |
   | 404 Not Found | Não existe | Animal inexistente |
-  | 409 Conflict | Conflita com o estado atual | Adotar um animal já reservado |
+  | 409 Conflict | Conflita com o estado atual | Pedir um animal que já foi adotado |
   | 422 Unprocessable Entity | Formato certo, regra violada | Endereço do abrigo como local encontrado |
   | 500 | Erro inesperado no servidor | Falha não prevista |
 
@@ -396,34 +396,38 @@ Arquivo: [api/internal/domain/status.go](api/internal/domain/status.go).
 O status do animal segue este diagrama. Cada seta é uma transição permitida; tudo o que não tem seta é proibido.
 
 ```
-                    ┌──────────────── pedido ────────────────┐
-                    │                                         ▼
-  chegada     ┌────────────┐   adoece    ┌───────────────┐   ┌───────────┐  aprovado  ┌─────────┐
-  saudável ──▶│ disponivel │◀──────────▶ │ em_tratamento │   │ reservado │──────────▶ │ adotado │
-              └────────────┘  recupera   └───────────────┘   └───────────┘            └─────────┘
-                ▲   │   ▲                  ▲     │      ▲       │ recusado             │    │
-                │   │   └──────────────────┼─────┼──────┼───────┘                      │    │
-                │   │                      │     │      └───── devolução (doente) ─────┘    │
-                │   │ saída                │     │ saída                                    │
-                │   ▼                      │     ▼                                          │
-                │ ┌────────────────┐       │                                                │
-                └─│ fora_do_abrigo │───────┘  reentrada                                     │
-     reentrada    └────────────────┘                                                        │
-     (saudável)           ▲                                                                 │
-                          └─ disponivel ◀── devolução (saudável) ───────────────────────────┘
+                    ┌──────────── aprovação de um pedido ────────────┐
+                    │   (pedidos em análise não mudam o status)       ▼
+  chegada     ┌────────────┐   adoece    ┌───────────────┐          ┌─────────┐
+  saudável ──▶│ disponivel │◀──────────▶ │ em_tratamento │          │ adotado │
+              └────────────┘  recupera   └───────────────┘          └─────────┘
+                ▲   │                      ▲     │      ▲              │    │
+                │   │                      │     │      └─ devolução ──┘    │
+                │   │ saída                │     │ saída   (doente)         │
+                │   ▼                      │     ▼                          │
+                │ ┌────────────────┐       │                                │
+                └─│ fora_do_abrigo │───────┘  reentrada                     │
+     reentrada    └────────────────┘                                        │
+     (saudável)           ▲                                                 │
+                          └─ disponivel ◀── devolução (saudável) ───────────┘
+
+  reservado: continua na tabela (é um status da especificação), mas desde a
+  decisão D42 nenhum fluxo o usa. O pedido não reserva o animal.
 ```
 
 Em vez de várias classes, uma por estado, como no livro do GoF, o projeto usa uma **tabela de transições**. É uma versão mais simples do mesmo padrão, e suficiente aqui:
 
 ```go
 var transicoes = map[StatusAnimal][]StatusAnimal{
-    StatusDisponivel:   {StatusEmTratamento, StatusReservado, StatusForaDoAbrigo},
+    StatusDisponivel:   {StatusEmTratamento, StatusReservado, StatusAdotado, StatusForaDoAbrigo},
     StatusEmTratamento: {StatusDisponivel, StatusForaDoAbrigo},
     StatusReservado:    {StatusDisponivel, StatusAdotado},
     StatusAdotado:      {StatusDisponivel, StatusEmTratamento},
     StatusForaDoAbrigo: {StatusDisponivel, StatusEmTratamento},
 }
 ```
+
+Quando o pedido deixou de reservar o animal (D42), a mudança na máquina de estados foi uma palavra: `StatusAdotado` entrou na linha de `StatusDisponivel`. É o ganho do padrão: a regra está num lugar só.
 
 Quem quer mudar um status pergunta à tabela:
 
@@ -550,7 +554,7 @@ A **Façade** é uma "fachada": uma porta simples para um conjunto complicado. O
                │        │        │
      Strategy  ▼        ▼ State  ▼  Repository (transação)
       Avaliador     IrPara()    AprovarPedido()
-      (4 regras)   reservado→       │
+      (4 regras)  disponivel→       │
                     adotado         ▼ deu certo?
                                Publicador.Notificar   Observer
                                  ├─ LogAuditoria
@@ -692,6 +696,8 @@ Em Go, "vermelho" muitas vezes é isso: o teste nem compila, porque o que ele us
 
 **O que o TDD trouxe aqui:** escrever os casos proibidos antes obrigou a pensar em perguntas como "um animal reservado pode ir para tratamento?". A resposta (não, porque há um pedido em aberto) virou regra antes de virar código.
 
+**Quando a regra mudou (D42):** o caso `disponivel → adotado` saiu da lista de proibidas ("adoção sempre passa por um pedido") e foi para a de permitidas ("pedido aprovado"). O teste mudou junto com a regra, antes do código, e a contagem continua em 20 subcasos.
+
 #### TDD de novo: a triagem e o fluxo de adoção (semana 3)
 
 **Triagem.** 🔴 Primeiro veio [triagem_test.go](api/internal/triagem/triagem_test.go): 10 casos para as regras isoladas e 4 testes para o avaliador. Resultado:
@@ -707,7 +713,7 @@ FAIL    adocao/internal/triagem [build failed]
 **AdocaoService.** 🔴 Os 18 testes de [adocao_test.go](api/internal/service/adocao_test.go) foram escritos antes do service (`undefined: AdotanteService`). 🟢 O service passou em todos já na primeira execução. Escrever os testes antes obrigou a decidir, antes de programar, perguntas como "um adotante com triagem pendente pode *pedir*?" (pode; só a *aprovação* exige triagem aprovada, D24).
 
 #### Cobertura mostrando o que falta
-Depois de tudo verde, o relatório de cobertura (`go tool cover "-func=coverage.out"`) mostrou `RecusarPedido` do Postgres com **0%**. A recusa estava testada só com o repositório em memória. Como ela é uma transação real (pedido → recusado e animal → disponível), entrou o teste de integração `TestRecusarPostgres_DevolveAnimalEGuardaMotivo`. É para isso que a cobertura serve: não como nota, mas como mapa do que ninguém testou.
+Depois de tudo verde, o relatório de cobertura (`go tool cover "-func=coverage.out"`) mostrou `RecusarPedido` do Postgres com **0%**. A recusa estava testada só com o repositório em memória. Como ela é uma transação real (pedido → recusado e animal → disponível), entrou o teste de integração `TestRecusarPostgres_DevolveAnimalEGuardaMotivo` (hoje `TestRecusarPostgres_GuardaMotivoEAnimalSegueDisponivel`, depois da D42). É para isso que a cobertura serve: não como nota, mas como mapa do que ninguém testou.
 
 #### Testes que acharam bugs (semana 2)
 
@@ -735,7 +741,8 @@ Na semana 3 entraram mais quatro:
 
 | Teste | O que prova |
 |---|---|
-| `TestPedidoPostgres_IndiceUnicoBarraSegundoPedido` | Mesmo que alguém "destrave" o animal à mão no banco, o índice único parcial impede dois pedidos em análise (RN07) |
+| `TestPedidoPostgres_IndiceUnicoPorAdotanteEAnimal` | Dois adotantes podem pedir o mesmo animal, mas o índice único parcial impede o mesmo adotante de pedir o mesmo animal duas vezes (RN07, D42) |
+| `TestAprovarPostgres_RecusaOsOutrosPedidosDoAnimal` | Aprovar um pedido recusa, na mesma transação, os outros pedidos em análise daquele animal, e não mexe nos de outros animais (RN08, D42) |
 | `TestAprovarPostgres_EmTransacao` | Se o desfecho falha no meio da aprovação, o pedido continua `em_analise` e nenhuma adoção é gravada |
 | `TestAdotantePostgres_SalvarAtualizaEProtegeCPF` | O `ON CONFLICT` atualiza em vez de duplicar, e o `UNIQUE` do CPF vira 409 |
 | `TestFluxoDeAdocao` | Entrada → pedido → aprovação → devolução → reentrada, e os quatro indicadores calculados pelo SQL com valores conferidos à mão |
@@ -1198,6 +1205,21 @@ Cada decisão tem o **contexto**, a **escolha**, as **alternativas** considerada
 - **Fonte:** a do sistema (Segoe UI Variable no Windows, San Francisco no Mac). Uma fonte do Google Fonts seria barrada pela própria CSP (`default-src 'self'`) e dependeria de internet na apresentação.
 - **Nada de lógica mudou:** as classes CSS são as mesmas, então telas e testes Cypress continuam iguais.
 
+### D42: O pedido não reserva o animal
+- **Antes:** o primeiro pedido passava o animal para `reservado`, ele saía do catálogo, e um índice único impedia um segundo pedido em análise.
+- **Escolha:** o animal segue `disponivel` no catálogo até a equipe aprovar um pedido. Vários adotantes podem pedir o mesmo animal. Ao aprovar um, os outros pedidos em análise daquele animal são recusados na mesma transação, com o motivo "o animal foi adotado por outra pessoa".
+- **Motivo:** pedido do usuário. Um pedido feito por alguém com triagem pendente não tira o animal de quem já está aprovado, e a equipe escolhe entre os interessados.
+- **Como ficou garantido "um animal, uma adoção":** a aprovação faz o compare-and-set do animal (`disponivel → adotado`) dentro da transação. Se dois pedidos do mesmo animal forem aprovados ao mesmo tempo, só um passa, e o outro recebe 409 com rollback.
+- **Índice:** virou `(adotante_id, animal_id) WHERE status = 'em_analise'`: a mesma pessoa não pede o mesmo animal duas vezes.
+- **`reservado`:** continua na máquina de estados porque é um dos status pedidos na especificação, mas nenhum fluxo o usa hoje.
+- **Tela da equipe:** a página Pedidos passou a abrir em "Todos" (antes abria em "Em análise") e avisa quando há outros pedidos em análise para o mesmo animal.
+
+### D43: Motivo da recusa opcional
+- **Antes:** recusar um pedido sem motivo dava 400 ("informe o motivo da recusa").
+- **Escolha:** o motivo é opcional. A API aceita `{"motivo": "..."}`, `{}` ou corpo vazio; JSON quebrado continua 400. Quando vem motivo, ele é guardado e o adotante o vê na "Minha área". Na tela, o campo passou a dizer "Motivo da recusa (opcional)".
+- **Motivo:** pedido do usuário, para a equipe recusar com um clique.
+- **No código:** saiu a validação do `AdocaoService.Recusar`; o handler aceita o corpo vazio (`io.EOF` do `ShouldBindJSON`). O teste `TestRecusar_ExigeMotivo` virou `TestRecusar_MotivoOpcional`, e o teste do handler confere os três formatos de corpo.
+
 *(Novas decisões serão registradas aqui.)*
 
 ---
@@ -1507,7 +1529,7 @@ Algumas regras de negócio já são garantidas pelo próprio banco:
 | Castração com três estados (RN04) | `CREATE TYPE estado_castracao AS ENUM ('sim','nao','desconhecido')` |
 | Condição de saúde obrigatória (RN01) | `condicao_saude ... NOT NULL` |
 | CEP com 8 dígitos (RN03) | `CHECK (cep ~ '^[0-9]{8}$')` |
-| Um pedido em análise por animal (RN07) | índice único parcial `WHERE status = 'em_analise'` |
+| Um pedido em análise por adotante e animal (RN07) | índice único parcial em `(adotante_id, animal_id) WHERE status = 'em_analise'` |
 | Uma entrada tem no máximo um desfecho | `entrada_id ... UNIQUE` em `desfecho` |
 | E-mail único | `email TEXT NOT NULL UNIQUE` |
 
@@ -1605,19 +1627,21 @@ Funcionário: PATCH /adotantes/1/triagem {"status":"aprovado"} ─────�
    │ POST /pedidos            │ Autenticar → RequerPapel(adotante)        │
    │ {"animal_id": 2}         │ Solicitar: tem cadastro? não reprovado?   │
    │─────────────────────────▶│   animal disponível? (RN05)               │
-   │                          │── BEGIN; INSERT pedido (índice RN07) ────▶│
-   │                          │── UPDATE animal ... AND status='disponivel'│ → reservado
-   │◀──────── 201 ────────────│── COMMIT ────────────────────────────────▶│
+   │                          │── INSERT pedido (índice RN07) ───────────▶│
+   │                          │   o animal segue disponivel (D42)         │
+   │◀──────── 201 ────────────│                                           │
    │                          │                                           │
 Funcionário: GET /pedidos/1/triagem → {"aprovado":true,"motivos":[]}      │
 Funcionário: POST /pedidos/1/aprovar                                      │
    │                          │ Aprovar: pedido em análise?               │
    │                          │   triagem (Strategy) aprova? senão 422    │
-   │                          │   reservado → adotado permitido? (State)  │
+   │                          │   disponivel → adotado permitido? (State) │
    │                          │   qual a entrada aberta?                  │
    │                          │── BEGIN; pedido → aprovado (CAS) ────────▶│
    │                          │── INSERT adocao; INSERT desfecho 'adocao'▶│
-   │                          │── animal → adotado (CAS); COMMIT ────────▶│
+   │                          │── animal → adotado (CAS) ────────────────▶│
+   │                          │── outros pedidos do animal → recusado;   ▶│
+   │                          │     COMMIT                                │
    │                          │ publicar AdocaoAprovada (Observer) → log  │
    │                          │                                           │
 Funcionário: POST /adocoes/1/devolucao {"motivo":..., "condicao_saude":...}│
@@ -1627,7 +1651,7 @@ Funcionário: POST /adocoes/1/devolucao {"motivo":..., "condicao_saude":...}│
    │                          │── animal adotado → disponivel; COMMIT ───▶│
 ```
 
-Repare que **cada passo que mexe em mais de uma tabela é uma transação**, e cada mudança de status (do animal e do pedido) é compare-and-set. Se dois funcionários clicarem "aprovar" ao mesmo tempo, um recebe 200 e o outro 409.
+Repare que **cada passo que mexe em mais de uma tabela é uma transação**, e cada mudança de status (do animal e do pedido) é compare-and-set. Se dois funcionários clicarem "aprovar" ao mesmo tempo, um recebe 200 e o outro 409. Isso vale também para pedidos diferentes do mesmo animal: só o primeiro consegue passar o animal de `disponivel` para `adotado`, e o segundo desfaz tudo (rollback) e recebe 409.
 
 ### 8.12 Arquivos novos da semana 4
 
@@ -1658,7 +1682,7 @@ web/
 │       ├── MinhaArea.jsx       /minha-area          cadastro, triagem, meus pedidos e adoções
 │       ├── AbrigoAnimais.jsx   /abrigo/animais      lista e formulário de chegada
 │       ├── AbrigoAnimal.jsx    /abrigo/animais/:id  ficha: status, entradas, desfecho, procedimentos
-│       ├── AbrigoPedidos.jsx   /abrigo/pedidos      triagem, aprovar, recusar com motivo
+│       ├── AbrigoPedidos.jsx   /abrigo/pedidos      triagem, aprovar, recusar (motivo opcional)
 │       ├── AbrigoAdotantes.jsx /abrigo/adotantes    triagem dos adotantes, adoções, devolução
 │       └── Admin.jsx           /admin               indicadores e novo funcionário
 └── cypress/
@@ -1683,14 +1707,13 @@ Navegador (Catalogo.jsx)        nginx (web)            API (Go)                 
    │── POST /api/pedidos ─────────▶│                      │                         │
    │   Authorization: Bearer ...   │── proxy_pass ───────▶│ Autenticar, RequerPapel │
    │                               │   X-Forwarded-For    │ AdocaoService.Solicitar │
-   │                               │   = IP real          │── BEGIN; INSERT pedido;▶│
-   │                               │                      │   animal → reservado    │
-   │                               │                      │   (CAS); COMMIT ───────▶│
+   │                               │   = IP real          │── INSERT pedido ───────▶│
+   │                               │                      │   (o animal não muda)   │
    │◀──────────── 201 {pedido} ────│◀─────────────────────│                         │
    │ fecha o painel; mensagem      │                      │                         │
    │ "Pedido enviado!"             │                      │                         │
    │ recarregar() → GET /api/animais?status=disponivel   │                         │
-   │ o card some (o animal está reservado)                │                         │
+   │ o card continua: o animal segue disponível (D42)     │                         │
 ```
 
 Se a API responder erro (ex.: 422 porque o cadastro não foi preenchido), o `api.js` lança a exceção com a mensagem da API, e a página mostra no componente `Mensagem`. O front não tem nenhuma regra de adoção escrita: só mostra o que a API decidiu.
@@ -1834,10 +1857,11 @@ Antes: `docker compose down -v` e `docker compose up -d` para começar limpo. Ab
 | 1 | Visitante | Abrir o catálogo, filtrar por "Gato"; passar por "Sobre nós" e "Contato" | Só animais disponíveis; idade com "aprox."; as páginas públicas |
 | 2 | Visitante | Abrir `/abrigo/animais` na barra de endereço | Vai para o login: página protegida |
 | 3 | Novo adotante | "Criar conta", preencher o cadastro | Triagem "Pendente"; o cadastro não se autoaprova |
-| 4 | Novo adotante | Clicar num animal do catálogo; no painel lateral, "Quero adotar" | Os detalhes sem sair da página; mensagem "Pedido enviado"; o card some (reservado) |
+| 4 | Novo adotante | Clicar num animal do catálogo; no painel lateral, "Quero adotar" | Os detalhes sem sair da página; mensagem "Pedido enviado"; o card continua no catálogo |
 | 5 | Novo adotante | Abrir `/admin` na barra de endereço | "Você não tem acesso a essa página." |
 | 6 | Funcionário | Animais → Novo animal, salvar sem condição de saúde | A API recusa (RN01) e a tela mostra o motivo |
-| 7 | Funcionário | Pedidos → "Ver triagem" no pedido do João (Simba) | Os motivos da recusa, entre eles a triagem pendente |
+| 7 | Funcionário | Pedidos (abre em "Todos") → "Ver triagem" no pedido do João (Simba) | Os motivos da recusa, entre eles a triagem pendente; o aviso de que há outro pedido para o Simba |
+| 7b | Funcionário | Aprovar o pedido da Maria para o Simba | "Adoção aprovada"; o pedido do João vira Recusado com o motivo "o animal foi adotado por outra pessoa" |
 | 8 | Funcionário | Adotantes → aprovar a triagem do novo adotante; Pedidos → aprovar o pedido dele | "Adoção aprovada"; o animal aparece como Adotado |
 | 9 | Funcionário | Adotantes → numa adoção, "Registrar devolução" com motivo | O animal volta a Disponível; a ficha mostra a nova entrada "Devolução de adoção" |
 | 10 | Admin | Painel | Indicadores mudaram com a adoção e a devolução de agora |
@@ -1969,9 +1993,22 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 - Roteiro de fala em [apresentacao/roteiro.md](apresentacao/roteiro.md): uma sugestão de fala para cada slide, com tempo estimado (cerca de 15 minutos, mais a demonstração), a demo ao vivo encaixada no slide 15 e respostas para perguntas prováveis.
 - Ao escrever o roteiro, cada afirmação foi conferida no código e apareceram três erros nos slides, já corrigidos:
   - **Cobertura.** O mínimo exigido pelo CI é 60% (`COBERTURA_MINIMA`); 90% é o valor alcançado.
-  - **Aprovação.** Ela **não** "encerra os outros pedidos do animal", porque esses pedidos nem podem existir: pela RN07, um animal tem no máximo um pedido em análise, já que fica reservado no primeiro pedido e o índice único parcial barra um segundo. A aprovação é uma transação só: pedido aprovado, adoção criada, desfecho da entrada e animal adotado.
+  - **Aprovação.** Ela **não** "encerra os outros pedidos do animal", porque esses pedidos nem podem existir: pela RN07, um animal tem no máximo um pedido em análise, já que fica reservado no primeiro pedido e o índice único parcial barra um segundo. A aprovação é uma transação só: pedido aprovado, adoção criada, desfecho da entrada e animal adotado. *(Isso mudou depois, com a decisão D42: o pedido deixou de reservar o animal, e a aprovação passou a recusar os outros pedidos dele.)*
   - **Comando do Cypress.** O slide de contêineres dizia `docker compose --profile e2e run --rm cypress`, mas o serviço no `docker-compose.yml` se chama `e2e`; corrigido para `run --rm e2e`.
   - **Lição:** texto de apresentação também precisa ser conferido com o código, como um teste.
+
+### 30/11/2026: O pedido deixa de reservar o animal
+
+- Mudança pedida: o animal fica no catálogo até a aprovação, e todas as solicitações aparecem para a equipe (decisão D42).
+- Código: `status.go` (`disponivel → adotado`), `init.sql` (índice novo), repositórios Postgres e em memória (o pedido não mexe no animal; a aprovação recusa os concorrentes; a recusa não mexe no animal), `AdocaoService`, `AbrigoPedidos.jsx` (abre em "Todos" e avisa sobre pedidos concorrentes).
+- Seed: o Simba volta a `disponivel` e ganha um segundo pedido em análise, da Maria, para a demo mostrar a disputa.
+- Testes: unidade e integração novos para pedidos concorrentes; o cenário Cypress de adoção agora confere que o card continua no catálogo depois do pedido e some depois da aprovação. Cobertura total: 90,4%. Os números dos slides foram refeitos: 120 funções de teste e 164 subtestes.
+- Slides, roteiro, `docs/api.md`, `docs/padroes.md`, `plano.md` (HU05, RN07, RN08) e README atualizados.
+- Quem já tinha o banco de pé precisa de `docker compose down -v` e `docker compose up -d`, porque o índice novo está no `init.sql`, que só roda na primeira subida.
+
+### 30/11/2026: Motivo da recusa opcional
+
+- A equipe pode recusar um pedido sem escrever motivo (decisão D43). API, tela, testes, `docs/api.md` e `plano.md` atualizados. Cobertura total: 90,3%.
 
 **Próximo passo:** ensaiar a apresentação junto com a demonstração (seção 9.7). Antes, `docker compose down -v` e `docker compose up -d` para voltar aos dados do seed.
 
@@ -2125,6 +2162,7 @@ Tente responder sem olhar. As respostas estão nas seções indicadas.
 
 **Código da semana 2**
 17m. Desenhe a máquina de estados do status. Por que um animal reservado não pode ir para tratamento? *(5.4)*
+17ba. Por que o pedido deixou de reservar o animal? O que garante que um animal não seja adotado duas vezes, se vários pedidos podem ficar em análise? *(D42)*
 17n. Por que existe o status `fora_do_abrigo` se o desfecho já diz que o animal saiu? *(D17)*
 17o. Dois funcionários mudam o status do mesmo animal ao mesmo tempo. O que acontece, e qual linha de SQL garante isso? *(5.8, D18)*
 17p. Por que registrar um desfecho precisa de uma transação? O que daria errado sem ela? *(5.8, 8.9)*
@@ -2170,6 +2208,7 @@ Tente responder sem olhar. As respostas estão nas seções indicadas.
 17ax. Um arquivo foi publicado no GitHub por engano. Por que um commit apagando o arquivo não resolve? O que resolve? *(E16)*
 
 **CI e testes**
+17bb. Por que o handler de recusa trata `io.EOF` de um jeito e JSON quebrado de outro? *(D43)*
 18. O que é integração contínua e que problema ela resolve? *(5.6)*
 19. Para que servem as feature flags? *(5.6)*
 20. Por que não escrever só testes E2E? *(5.7)*

@@ -37,7 +37,7 @@ INSERT INTO animal (id, nome, especie, filhote, sexo, castracao, raca_principal,
   (9,  'Bento',   'cao',  FALSE, 'macho', 'sim',          'Beagle',        'tricolor', current_date - interval '5 years',  FALSE, 'adotado'),
   (10, 'Frida',   'gato', FALSE, 'femea', 'sim',          'SRD',           'rajada',   current_date - interval '2 years',  TRUE,  'adotado'),
   (11, 'Paçoca',  'cao',  TRUE,  'macho', 'nao',          'SRD',           'caramelo', current_date - interval '5 months', TRUE,  'adotado'),
-  (12, 'Simba',   'gato', FALSE, 'macho', 'sim',          'SRD',           'laranja',  current_date - interval '3 years',  TRUE,  'reservado'),
+  (12, 'Simba',   'gato', FALSE, 'macho', 'sim',          'SRD',           'laranja',  current_date - interval '3 years',  TRUE,  'disponivel'),
   (13, 'Lola',    'cao',  FALSE, 'femea', 'sim',          'Poodle',        'branca',   current_date - interval '8 years',  FALSE, 'fora_do_abrigo'),
   (14, 'Toddy',   'cao',  FALSE, 'macho', 'desconhecido', 'SRD',           'marrom',   NULL,                               TRUE,  'disponivel'),
   (15, 'Mingau',  'gato', FALSE, 'macho', 'nao',          'SRD',           'branca',   current_date - interval '1 year',   TRUE,  'disponivel');
@@ -67,7 +67,8 @@ INSERT INTO pedido_adocao (id, adotante_id, animal_id, status, criado_em, motivo
   (3, 1, 10, 'aprovado',   now() - interval '47 days',  ''),
   (4, 3, 11, 'aprovado',   now() - interval '27 days',  ''),
   (5, 2, 1,  'recusado',   now() - interval '12 days',  'cão adulto de porte grande e moradia em apartamento'),
-  (6, 2, 12, 'em_analise', now() - interval '2 days',   '');   -- para mostrar na demo: triagem pendente
+  (6, 2, 12, 'em_analise', now() - interval '2 days',   ''),   -- para mostrar na demo: triagem pendente
+  (7, 1, 12, 'em_analise', now() - interval '1 day',    '');   -- Maria também quer o Simba: aprovar um recusa o outro
 
 -- ---------- Adoções e seus desfechos ----------
 INSERT INTO adocao (id, pedido_id, animal_id, adotante_id, entrada_id, data) VALUES

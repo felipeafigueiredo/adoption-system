@@ -25,16 +25,17 @@ type AdocaoRepository interface {
 	MudarTriagem(ctx context.Context, adotanteID int64, status domain.StatusTriagem) error
 	ContarDevolucoes(ctx context.Context, adotanteID int64) (int, error)
 
-	// CriarPedido grava o pedido e muda o animal de disponível para reservado.
-	// Já existe pedido em análise para o animal (RN07): ErrConflito.
+	// CriarPedido grava o pedido. O animal não muda: segue disponível no catálogo.
+	// O mesmo adotante já tem pedido em análise para o animal (RN07): ErrConflito.
 	CriarPedido(ctx context.Context, p *domain.PedidoAdocao) error
 	BuscarPedido(ctx context.Context, id int64) (domain.PedidoAdocao, error)
 	ListarPedidos(ctx context.Context, f FiltroPedidos) ([]domain.PedidoAdocao, error)
-	// AprovarPedido (RN08): pedido → aprovado, cria a adoção, o desfecho "adocao" da entrada
-	// e muda o animal de reservado para adotado. Tudo ou nada.
+	// AprovarPedido (RN08): pedido → aprovado, cria a adoção, o desfecho "adocao" da entrada,
+	// muda o animal de disponível para adotado e recusa os outros pedidos em análise
+	// do mesmo animal, com MotivoAnimalAdotado. Tudo ou nada.
 	AprovarPedido(ctx context.Context, a *domain.Adocao) error
-	// RecusarPedido: pedido → recusado e animal de reservado de volta para disponível.
-	RecusarPedido(ctx context.Context, pedidoID, animalID int64, motivo string) error
+	// RecusarPedido: pedido → recusado. O animal não muda.
+	RecusarPedido(ctx context.Context, pedidoID int64, motivo string) error
 
 	BuscarAdocao(ctx context.Context, id int64) (domain.Adocao, error)
 	// ListarAdocoes: adotanteID = 0 lista todas.
@@ -49,9 +50,13 @@ type IndicadoresRepository interface {
 	Calcular(ctx context.Context) (domain.Indicadores, error)
 }
 
+// MotivoAnimalAdotado é o motivo gravado nos pedidos recusados porque outro pedido
+// do mesmo animal foi aprovado.
+const MotivoAnimalAdotado = "o animal foi adotado por outra pessoa"
+
 var (
 	erroPedidoDecidido     = domain.ErrConflito{Mensagem: "este pedido já foi aprovado ou recusado"}
-	erroPedidoEmAnalise    = domain.ErrConflito{Mensagem: "já existe um pedido em análise para este animal"}
+	erroPedidoEmAnalise    = domain.ErrConflito{Mensagem: "você já tem um pedido em análise para este animal"}
 	erroAdocaoDevolvida    = domain.ErrConflito{Mensagem: "esta adoção já tem devolução registrada"}
 	erroCPFEmUso           = domain.ErrConflito{Mensagem: "CPF já cadastrado em outra conta"}
 	erroEntradaComDesfecho = domain.ErrConflito{Mensagem: "a entrada do animal já tem desfecho"}

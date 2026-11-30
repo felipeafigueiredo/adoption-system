@@ -95,7 +95,7 @@ func TestAdotantePostgres_SalvarAtualizaEProtegeCPF(t *testing.T) {
 	assert.Len(t, lista, 1)
 }
 
-func TestPedidoPostgres_IndiceUnicoBarraSegundoPedido(t *testing.T) {
+func TestPedidoPostgres_IndiceUnicoPorAdotanteEAnimal(t *testing.T) {
 	limparTudo(t)
 	s := novosServicos()
 	ctx := context.Background()
@@ -104,19 +104,47 @@ func TestPedidoPostgres_IndiceUnicoBarraSegundoPedido(t *testing.T) {
 	animal := s.animal(t, domain.EspecieGato)
 
 	require.NoError(t, s.repo.CriarPedido(ctx, &domain.PedidoAdocao{AdotanteID: ana.ID, AnimalID: animal.ID}))
+	// Outra pessoa pode pedir o mesmo animal: os dois pedidos ficam em análise.
+	require.NoError(t, s.repo.CriarPedido(ctx, &domain.PedidoAdocao{AdotanteID: bia.ID, AnimalID: animal.ID}))
+	a, _ := s.animais.Buscar(ctx, animal.ID, true)
+	assert.Equal(t, domain.StatusDisponivel, a.Status, "o pedido não reserva o animal")
 
-	// Simula o pior caso: alguém "destravou" o animal à mão. O banco ainda barra (RN07).
-	_, err := db.Exec(`UPDATE animal SET status = 'disponivel' WHERE id = $1`, animal.ID)
-	require.NoError(t, err)
-	err = s.repo.CriarPedido(ctx, &domain.PedidoAdocao{AdotanteID: bia.ID, AnimalID: animal.ID})
-
+	// A mesma pessoa pedir de novo: o índice único parcial do banco barra (RN07).
+	err := s.repo.CriarPedido(ctx, &domain.PedidoAdocao{AdotanteID: ana.ID, AnimalID: animal.ID})
 	assert.IsType(t, domain.ErrConflito{}, err)
 	var n int
 	require.NoError(t, db.QueryRow(`SELECT count(*) FROM pedido_adocao`).Scan(&n))
-	assert.Equal(t, 1, n)
+	assert.Equal(t, 2, n)
 }
 
-func TestRecusarPostgres_DevolveAnimalEGuardaMotivo(t *testing.T) {
+func TestAprovarPostgres_RecusaOsOutrosPedidosDoAnimal(t *testing.T) {
+	limparTudo(t)
+	s := novosServicos()
+	ctx := context.Background()
+	anaID, _ := s.adotanteAprovado(t, "ana@teste.com", "52998224725")
+	biaID, _ := s.adotanteAprovado(t, "bia@teste.com", "11144477735")
+	animal := s.animal(t, domain.EspecieGato)
+	outro := s.animal(t, domain.EspecieCao)
+	daAna, err := s.adocao.Solicitar(ctx, anaID, animal.ID)
+	require.NoError(t, err)
+	daBia, err := s.adocao.Solicitar(ctx, biaID, animal.ID)
+	require.NoError(t, err)
+	daBiaOutro, err := s.adocao.Solicitar(ctx, biaID, outro.ID)
+	require.NoError(t, err)
+
+	_, err = s.adocao.Aprovar(ctx, daAna.ID)
+	require.NoError(t, err)
+
+	lido, _ := s.repo.BuscarPedido(ctx, daBia.ID)
+	assert.Equal(t, domain.PedidoRecusado, lido.Status)
+	assert.Equal(t, repository.MotivoAnimalAdotado, lido.MotivoRecusa)
+	lido, _ = s.repo.BuscarPedido(ctx, daBiaOutro.ID)
+	assert.Equal(t, domain.PedidoEmAnalise, lido.Status, "pedido de outro animal não muda")
+	a, _ := s.animais.Buscar(ctx, animal.ID, true)
+	assert.Equal(t, domain.StatusAdotado, a.Status)
+}
+
+func TestRecusarPostgres_GuardaMotivoEAnimalSegueDisponivel(t *testing.T) {
 	limparTudo(t)
 	s := novosServicos()
 	ctx := context.Background()
@@ -135,7 +163,7 @@ func TestRecusarPostgres_DevolveAnimalEGuardaMotivo(t *testing.T) {
 	assert.Equal(t, domain.StatusDisponivel, a.Status)
 
 	// Compare-and-set do pedido: recusar de novo direto no repositório dá 409.
-	assert.IsType(t, domain.ErrConflito{}, s.repo.RecusarPedido(ctx, p.ID, animal.ID, "de novo"))
+	assert.IsType(t, domain.ErrConflito{}, s.repo.RecusarPedido(ctx, p.ID, "de novo"))
 }
 
 func TestAprovarPostgres_EmTransacao(t *testing.T) {

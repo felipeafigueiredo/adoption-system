@@ -119,14 +119,9 @@ func (r *AdocaoMemoria) CriarPedido(_ context.Context, p *domain.PedidoAdocao) e
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, outro := range r.pedidos {
-		if outro.AnimalID == p.AnimalID && outro.Status == domain.PedidoEmAnalise {
+		if outro.AnimalID == p.AnimalID && outro.AdotanteID == p.AdotanteID && outro.Status == domain.PedidoEmAnalise {
 			return erroPedidoEmAnalise
 		}
-	}
-	r.animais.mu.Lock()
-	defer r.animais.mu.Unlock()
-	if err := r.animais.mudarStatus(p.AnimalID, domain.StatusDisponivel, domain.StatusReservado); err != nil {
-		return err
 	}
 	p.ID = r.novoID()
 	p.Status = domain.PedidoEmAnalise
@@ -192,10 +187,15 @@ func (r *AdocaoMemoria) AprovarPedido(_ context.Context, a *domain.Adocao) error
 	if e.Desfecho != nil {
 		return erroEntradaComDesfecho
 	}
-	if err := r.animais.mudarStatus(a.AnimalID, domain.StatusReservado, domain.StatusAdotado); err != nil {
+	if err := r.animais.mudarStatus(a.AnimalID, domain.StatusDisponivel, domain.StatusAdotado); err != nil {
 		return err
 	}
 	_ = r.decidirPedido(a.PedidoID, domain.PedidoAprovado, "")
+	for id, outro := range r.pedidos {
+		if outro.AnimalID == a.AnimalID && outro.Status == domain.PedidoEmAnalise {
+			_ = r.decidirPedido(id, domain.PedidoRecusado, MotivoAnimalAdotado)
+		}
+	}
 	e.Desfecho = &domain.Desfecho{ID: r.animais.novoID(), EntradaID: e.ID, Tipo: domain.DesfechoAdocao, Data: a.Data}
 	r.animais.entradas[e.ID] = e
 	a.ID = r.novoID()
@@ -203,17 +203,9 @@ func (r *AdocaoMemoria) AprovarPedido(_ context.Context, a *domain.Adocao) error
 	return nil
 }
 
-func (r *AdocaoMemoria) RecusarPedido(_ context.Context, pedidoID, animalID int64, motivo string) error {
+func (r *AdocaoMemoria) RecusarPedido(_ context.Context, pedidoID int64, motivo string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.animais.mu.Lock()
-	defer r.animais.mu.Unlock()
-	if p, ok := r.pedidos[pedidoID]; !ok || p.Status != domain.PedidoEmAnalise {
-		return erroPedidoDecidido
-	}
-	if err := r.animais.mudarStatus(animalID, domain.StatusReservado, domain.StatusDisponivel); err != nil {
-		return err
-	}
 	return r.decidirPedido(pedidoID, domain.PedidoRecusado, motivo)
 }
 

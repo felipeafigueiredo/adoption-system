@@ -97,8 +97,8 @@ func TestAdocao_FluxoCompletoPelaAPI(t *testing.T) {
 	p := c.papeis(t)
 	_, animalID, pedidoID := c.prepararAdocao(t, p)
 
-	// O animal reservado some do catálogo
-	assert.Equal(t, http.StatusNotFound, c.requisicao(http.MethodGet, fmt.Sprintf("/api/animais/%d", animalID), "", nil).Code)
+	// Com o pedido em análise, o animal continua no catálogo
+	assert.Equal(t, http.StatusOK, c.requisicao(http.MethodGet, fmt.Sprintf("/api/animais/%d", animalID), "", nil).Code)
 
 	// A equipe vê a triagem e aprova
 	w := c.requisicao(http.MethodGet, fmt.Sprintf("/api/pedidos/%d/triagem", pedidoID), p.funcionario, nil)
@@ -107,6 +107,9 @@ func TestAdocao_FluxoCompletoPelaAPI(t *testing.T) {
 	w = c.requisicao(http.MethodPost, fmt.Sprintf("/api/pedidos/%d/aprovar", pedidoID), p.funcionario, nil)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	adocaoID := idDe(t, w.Body.Bytes())
+
+	// Adotado, o animal sai do catálogo
+	assert.Equal(t, http.StatusNotFound, c.requisicao(http.MethodGet, fmt.Sprintf("/api/animais/%d", animalID), "", nil).Code)
 
 	// Aprovar de novo: 409
 	assert.Equal(t, http.StatusConflict,
@@ -171,14 +174,15 @@ func TestAdocao_CodigosDeResposta(t *testing.T) {
 		assert.Equal(t, http.StatusConflict, c.requisicao(http.MethodPost, "/api/pedidos", p.adotante, gin.H{"animal_id": animalID}).Code)
 	})
 
-	t.Run("recusa sem motivo: 400; com motivo: 200", func(t *testing.T) {
-		animalID, _ := c.cadastrar(t, p.funcionario, "saudavel")
-		w := c.requisicao(http.MethodPost, "/api/pedidos", p.adotante, gin.H{"animal_id": animalID})
-		caminho := fmt.Sprintf("/api/pedidos/%d/recusar", idDe(t, w.Body.Bytes()))
-		assert.Equal(t, http.StatusBadRequest, c.requisicao(http.MethodPost, caminho, p.funcionario, gin.H{}).Code)
-		w = c.requisicao(http.MethodPost, caminho, p.funcionario, gin.H{"motivo": "sem quintal"})
-		assert.Equal(t, http.StatusOK, w.Code)
-		assert.Contains(t, w.Body.String(), `"status":"recusado"`)
+	t.Run("recusa: o motivo é opcional (com, sem e sem corpo: 200)", func(t *testing.T) {
+		for _, corpo := range []any{gin.H{"motivo": "sem quintal"}, gin.H{}, nil} {
+			animalID, _ := c.cadastrar(t, p.funcionario, "saudavel")
+			w := c.requisicao(http.MethodPost, "/api/pedidos", p.adotante, gin.H{"animal_id": animalID})
+			caminho := fmt.Sprintf("/api/pedidos/%d/recusar", idDe(t, w.Body.Bytes()))
+			w = c.requisicao(http.MethodPost, caminho, p.funcionario, corpo)
+			assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
+			assert.Contains(t, w.Body.String(), `"status":"recusado"`)
+		}
 	})
 
 	t.Run("triagem com status inválido: 400; adotante inexistente: 404", func(t *testing.T) {

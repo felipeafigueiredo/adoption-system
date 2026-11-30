@@ -150,7 +150,7 @@ func TestAvaliarTriagem_StatusInvalido(t *testing.T) {
 
 // ---------- Pedido (HU05) ----------
 
-func TestSolicitar_ReservaOAnimal(t *testing.T) {
+func TestSolicitar_AnimalSegueDisponivel(t *testing.T) {
 	m := novoMundo()
 	m.adotanteAprovado(t, 10, "52998224725")
 	animal := m.animalDisponivel(t)
@@ -159,7 +159,21 @@ func TestSolicitar_ReservaOAnimal(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, domain.PedidoEmAnalise, p.Status)
-	assert.Equal(t, domain.StatusReservado, m.status(t, animal.ID))
+	assert.Equal(t, domain.StatusDisponivel, m.status(t, animal.ID), "o pedido não reserva o animal")
+}
+
+// pedido busca o pedido como a equipe o vê na listagem.
+func (m mundo) pedido(t *testing.T, id int64) domain.PedidoAdocao {
+	t.Helper()
+	todos, err := m.adocao.ListarPedidos(ctx, 0, true, "")
+	require.NoError(t, err)
+	for _, p := range todos {
+		if p.ID == id {
+			return p
+		}
+	}
+	t.Fatalf("pedido %d não encontrado", id)
+	return domain.PedidoAdocao{}
 }
 
 func TestSolicitar_Regras(t *testing.T) {
@@ -202,7 +216,7 @@ func TestSolicitar_Regras(t *testing.T) {
 		assert.IsType(t, domain.ErrConflito{}, err)
 	})
 
-	t.Run("segundo pedido para o mesmo animal: 409 (RN07)", func(t *testing.T) {
+	t.Run("outro adotante pode pedir o mesmo animal (RN07)", func(t *testing.T) {
 		m := novoMundo()
 		m.adotanteAprovado(t, 10, "52998224725")
 		m.adotanteAprovado(t, 11, "11144477735")
@@ -210,6 +224,24 @@ func TestSolicitar_Regras(t *testing.T) {
 		_, err := m.adocao.Solicitar(ctx, 10, animal.ID)
 		require.NoError(t, err)
 		_, err = m.adocao.Solicitar(ctx, 11, animal.ID)
+		assert.NoError(t, err)
+	})
+
+	t.Run("o mesmo adotante pedir de novo o mesmo animal: 409 (RN07)", func(t *testing.T) {
+		m := novoMundo()
+		m.adotanteAprovado(t, 10, "52998224725")
+		animal := m.animalDisponivel(t)
+		_, err := m.adocao.Solicitar(ctx, 10, animal.ID)
+		require.NoError(t, err)
+		_, err = m.adocao.Solicitar(ctx, 10, animal.ID)
+		assert.IsType(t, domain.ErrConflito{}, err)
+	})
+
+	t.Run("animal já adotado: 409 (RN05)", func(t *testing.T) {
+		m := novoMundo()
+		animal, _ := adotar(t, m)
+		m.adotanteAprovado(t, 11, "11144477735")
+		_, err := m.adocao.Solicitar(ctx, 11, animal.ID)
 		assert.IsType(t, domain.ErrConflito{}, err)
 	})
 }
@@ -234,6 +266,41 @@ func TestAprovar_CriaAdocaoDesfechoEStatus(t *testing.T) {
 	assert.Equal(t, []events.Tipo{events.AdocaoAprovada}, m.eventos.tipos(), "Observer avisado")
 }
 
+func TestAprovar_RecusaOsOutrosPedidosDoAnimal(t *testing.T) {
+	m := novoMundo()
+	m.adotanteAprovado(t, 10, "52998224725")
+	m.adotanteAprovado(t, 11, "11144477735")
+	animal := m.animalDisponivel(t)
+	outroAnimal := m.animalDisponivel(t)
+	escolhido, _ := m.adocao.Solicitar(ctx, 10, animal.ID)
+	concorrente, _ := m.adocao.Solicitar(ctx, 11, animal.ID)
+	deOutroAnimal, _ := m.adocao.Solicitar(ctx, 11, outroAnimal.ID)
+
+	_, err := m.adocao.Aprovar(ctx, escolhido.ID)
+
+	require.NoError(t, err)
+	assert.Equal(t, domain.PedidoAprovado, m.pedido(t, escolhido.ID).Status)
+	recusado := m.pedido(t, concorrente.ID)
+	assert.Equal(t, domain.PedidoRecusado, recusado.Status, "um animal, uma adoção")
+	assert.Equal(t, repository.MotivoAnimalAdotado, recusado.MotivoRecusa)
+	assert.Equal(t, domain.PedidoEmAnalise, m.pedido(t, deOutroAnimal.ID).Status, "pedidos de outros animais não mudam")
+	assert.Equal(t, domain.StatusDisponivel, m.status(t, outroAnimal.ID))
+}
+
+func TestAprovar_AnimalQueFoiParaTratamentoNaoAprova(t *testing.T) {
+	m := novoMundo()
+	m.adotanteAprovado(t, 10, "52998224725")
+	animal := m.animalDisponivel(t)
+	p, _ := m.adocao.Solicitar(ctx, 10, animal.ID)
+	_, err := m.animais.MudarStatusManual(ctx, animal.ID, domain.StatusEmTratamento)
+	require.NoError(t, err)
+
+	_, err = m.adocao.Aprovar(ctx, p.ID)
+
+	assert.IsType(t, domain.ErrConflito{}, err)
+	assert.Equal(t, domain.PedidoEmAnalise, m.pedido(t, p.ID).Status, "nada mudou")
+}
+
 func TestAprovar_TriagemPendenteNaoAprova(t *testing.T) {
 	m := novoMundo()
 	_, _ = m.adotantes.SalvarMeu(ctx, 10, dadosAdotante("52998224725"))
@@ -244,7 +311,7 @@ func TestAprovar_TriagemPendenteNaoAprova(t *testing.T) {
 
 	assert.IsType(t, domain.ErrRegra{}, err)
 	assert.Contains(t, err.Error(), "triagem")
-	assert.Equal(t, domain.StatusReservado, m.status(t, animal.ID), "nada mudou")
+	assert.Equal(t, domain.StatusDisponivel, m.status(t, animal.ID), "nada mudou")
 	assert.Empty(t, m.eventos.eventos)
 }
 
@@ -279,7 +346,7 @@ func TestTriagemDoPedido_MostraOsMotivos(t *testing.T) {
 
 // ---------- Recusa ----------
 
-func TestRecusar_DevolveOAnimalAoCatalogo(t *testing.T) {
+func TestRecusar_AnimalSegueNoCatalogo(t *testing.T) {
 	m := novoMundo()
 	m.adotanteAprovado(t, 10, "52998224725")
 	animal := m.animalDisponivel(t)
@@ -297,14 +364,16 @@ func TestRecusar_DevolveOAnimalAoCatalogo(t *testing.T) {
 	assert.NoError(t, err, "depois da recusa, o animal pode receber outro pedido")
 }
 
-func TestRecusar_ExigeMotivo(t *testing.T) {
+func TestRecusar_MotivoOpcional(t *testing.T) {
 	m := novoMundo()
 	m.adotanteAprovado(t, 10, "52998224725")
 	p, _ := m.adocao.Solicitar(ctx, 10, m.animalDisponivel(t).ID)
 
-	_, err := m.adocao.Recusar(ctx, p.ID, " ")
+	recusado, err := m.adocao.Recusar(ctx, p.ID, " ")
 
-	assert.IsType(t, domain.ErrValidacao{}, err)
+	require.NoError(t, err)
+	assert.Equal(t, domain.PedidoRecusado, recusado.Status)
+	assert.Empty(t, recusado.MotivoRecusa, "só espaços: nenhum motivo guardado")
 }
 
 // ---------- Devolução (HU07, RN09) ----------

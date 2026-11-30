@@ -51,9 +51,7 @@ func (s *AdocaoService) Solicitar(ctx context.Context, usuarioID, animalID int64
 	if animal.Status != domain.StatusDisponivel { // RN05
 		return p, domain.ErrConflito{Mensagem: "este animal não está disponível para adoção"}
 	}
-	if _, err := animal.Status.IrPara(domain.StatusReservado); err != nil {
-		return p, err
-	}
+	// O animal não é reservado: segue no catálogo e pode receber outros pedidos até a aprovação.
 
 	p = domain.PedidoAdocao{AdotanteID: adotante.ID, AnimalID: animalID}
 	if err := s.adocoes.CriarPedido(ctx, &p); err != nil {
@@ -95,6 +93,8 @@ func (s *AdocaoService) montarCaso(ctx context.Context, p domain.PedidoAdocao) (
 }
 
 // ---------- Aprovar (HU06, RN06, RN08) ----------
+
+// Aprovar também recusa, na mesma transação, os outros pedidos em análise do animal.
 
 func (s *AdocaoService) Aprovar(ctx context.Context, pedidoID int64) (domain.Adocao, error) {
 	var adocao domain.Adocao
@@ -147,11 +147,9 @@ func (s *AdocaoService) entradaAberta(ctx context.Context, animalID int64) (doma
 
 // ---------- Recusar ----------
 
+// Recusar: o motivo é opcional; quando vem, é guardado e o adotante o vê na área dele.
 func (s *AdocaoService) Recusar(ctx context.Context, pedidoID int64, motivo string) (domain.PedidoAdocao, error) {
 	motivo = strings.TrimSpace(motivo)
-	if motivo == "" {
-		return domain.PedidoAdocao{}, domain.ErrValidacao{Mensagem: "informe o motivo da recusa"}
-	}
 	p, err := s.adocoes.BuscarPedido(ctx, pedidoID)
 	if err != nil {
 		return p, err
@@ -159,7 +157,7 @@ func (s *AdocaoService) Recusar(ctx context.Context, pedidoID int64, motivo stri
 	if p.Status != domain.PedidoEmAnalise {
 		return p, domain.ErrConflito{Mensagem: "este pedido já foi aprovado ou recusado"}
 	}
-	if err := s.adocoes.RecusarPedido(ctx, p.ID, p.AnimalID, motivo); err != nil {
+	if err := s.adocoes.RecusarPedido(ctx, p.ID, motivo); err != nil {
 		return p, err
 	}
 	p.Status, p.MotivoRecusa = domain.PedidoRecusado, motivo

@@ -293,9 +293,9 @@
       <div class="fluxo">
         <div class="etapa"><div class="bola">1</div><h3>Entrada</h3><p>O animal chega ao abrigo e ganha ficha, fotos e procedimentos de saúde.</p></div>
         <div class="etapa"><div class="bola">2</div><h3>Catálogo</h3><p>Disponível, aparece para o público com todos os detalhes.</p></div>
-        <div class="etapa"><div class="bola">3</div><h3>Pedido</h3><p>O adotante pede o animal, que fica reservado e sai do catálogo.</p></div>
+        <div class="etapa"><div class="bola">3</div><h3>Pedido</h3><p>O adotante pede o animal, que segue no catálogo até a aprovação.</p></div>
         <div class="etapa"><div class="bola">4</div><h3>Triagem</h3><p>Cadastro, moradia e histórico de devoluções avaliam o pedido.</p></div>
-        <div class="etapa"><div class="bola">5</div><h3>Aprovação</h3><p>A equipe decide; pedido, adoção e animal mudam juntos.</p></div>
+        <div class="etapa"><div class="bola">5</div><h3>Aprovação</h3><p>A equipe decide; os outros pedidos do animal são recusados juntos.</p></div>
         <div class="etapa fim"><div class="bola">✓</div><h3>Adoção</h3><p>Se houver devolução, o animal volta com nova entrada e histórico.</p></div>
       </div>
     </div>
@@ -438,8 +438,8 @@
           <tr><td class="mono"><span class="verbo v-get">GET</span>/api/animais</td><td class="suave">público</td><td>Catálogo com filtros; a equipe vê também os indisponíveis</td></tr>
           <tr><td class="mono"><span class="verbo v-patch">PATCH</span>/api/animais/:id/status</td><td class="suave">equipe</td><td>Muda o estado do animal, só por transições permitidas</td></tr>
           <tr><td class="mono"><span class="verbo v-put">PUT</span>/api/adotantes/eu</td><td class="suave">adotante</td><td>Salva o cadastro; mudanças voltam a triagem para análise</td></tr>
-          <tr><td class="mono"><span class="verbo v-post">POST</span>/api/pedidos</td><td class="suave">adotante</td><td>Pede um animal disponível, que fica reservado</td></tr>
-          <tr><td class="mono"><span class="verbo v-post">POST</span>/api/pedidos/:id/aprovar</td><td class="suave">equipe</td><td>Aprova se a triagem permitir, tudo numa só transação</td></tr>
+          <tr><td class="mono"><span class="verbo v-post">POST</span>/api/pedidos</td><td class="suave">adotante</td><td>Pede um animal disponível; ele segue no catálogo</td></tr>
+          <tr><td class="mono"><span class="verbo v-post">POST</span>/api/pedidos/:id/aprovar</td><td class="suave">equipe</td><td>Aprova se a triagem permitir e recusa os outros pedidos, numa só transação</td></tr>
           <tr><td class="mono"><span class="verbo v-post">POST</span>/api/adocoes/:id/devolucao</td><td class="suave">equipe</td><td>Registra a devolução e reabre o animal com nova entrada</td></tr>
           <tr><td class="mono"><span class="verbo v-get">GET</span>/api/indicadores</td><td class="suave">administrador</td><td>Indicadores do abrigo, liga e desliga por configuração</td></tr>
         </tbody>
@@ -521,38 +521,34 @@
       <h2>O animal tem estados, e só alguns caminhos entre eles</h2>
     </div>
     <div class="corpo">
-      <svg class="diagrama" viewBox="0 0 1360 330" role="img" aria-label="Estados do animal: em tratamento, disponível, reservado, adotado; a devolução leva o animal adotado de volta ao abrigo">
+      <svg class="diagrama" viewBox="0 0 1360 330" role="img" aria-label="Estados do animal: em tratamento, disponível e adotado; os pedidos não tiram o animal do catálogo, e a devolução leva o animal adotado de volta ao abrigo">
         <defs>
           <marker id="seta2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f5c4a"/></marker>
           <marker id="seta3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c9734a"/></marker>
         </defs>
         <g font-size="23" font-weight="620" text-anchor="middle">
-          <rect x="20" y="110" width="250" height="90" rx="45" fill="#fff" stroke="#c4d6ce" stroke-width="2"/>
-          <text x="145" y="163" fill="#1c2421">Em tratamento</text>
-          <rect x="380" y="110" width="250" height="90" rx="45" fill="#e6f0ec" stroke="#1f5c4a" stroke-width="2"/>
-          <text x="505" y="163" fill="#15443a">Disponível</text>
-          <rect x="740" y="110" width="250" height="90" rx="45" fill="#fff" stroke="#c4d6ce" stroke-width="2"/>
-          <text x="865" y="163" fill="#1c2421">Reservado</text>
-          <rect x="1100" y="110" width="240" height="90" rx="45" fill="#1f5c4a"/>
-          <text x="1220" y="163" fill="#fff">Adotado</text>
+          <rect x="40" y="110" width="260" height="90" rx="45" fill="#fff" stroke="#c4d6ce" stroke-width="2"/>
+          <text x="170" y="163" fill="#1c2421">Em tratamento</text>
+          <rect x="550" y="110" width="260" height="90" rx="45" fill="#e6f0ec" stroke="#1f5c4a" stroke-width="2"/>
+          <text x="680" y="163" fill="#15443a">Disponível</text>
+          <rect x="1060" y="110" width="260" height="90" rx="45" fill="#1f5c4a"/>
+          <text x="1190" y="163" fill="#fff">Adotado</text>
         </g>
-        <line x1="272" y1="155" x2="374" y2="155" stroke="#1f5c4a" stroke-width="2.5" marker-end="url(#seta2)"/>
-        <line x1="632" y1="155" x2="734" y2="155" stroke="#1f5c4a" stroke-width="2.5" marker-end="url(#seta2)"/>
-        <line x1="992" y1="155" x2="1094" y2="155" stroke="#1f5c4a" stroke-width="2.5" marker-end="url(#seta2)"/>
+        <line x1="302" y1="155" x2="544" y2="155" stroke="#1f5c4a" stroke-width="2.5" marker-end="url(#seta2)"/>
+        <line x1="812" y1="155" x2="1054" y2="155" stroke="#1f5c4a" stroke-width="2.5" marker-end="url(#seta2)"/>
         <g font-size="16" fill="#5d6964" text-anchor="middle">
-          <text x="323" y="140">liberado</text>
-          <text x="683" y="140">pedido</text>
-          <text x="1043" y="140">aprovação</text>
+          <text x="423" y="140">liberado</text>
+          <text x="933" y="140">aprovação de um pedido</text>
         </g>
-        <path d="M1220,204 C1220,300 505,300 505,206" fill="none" stroke="#c9734a" stroke-width="2.5" stroke-dasharray="8 7" marker-end="url(#seta3)"/>
-        <text x="862" y="300" text-anchor="middle" font-size="17" fill="#8d4a2a" font-weight="600">devolução: nova entrada, motivo registrado</text>
-        <path d="M865,108 C865,40 505,40 505,104" fill="none" stroke="#9fb5ab" stroke-width="2" marker-end="url(#seta2)"/>
-        <text x="685" y="44" text-anchor="middle" font-size="16" fill="#5d6964">pedido recusado</text>
+        <path d="M620,108 C580,20 780,20 740,104" fill="none" stroke="#9fb5ab" stroke-width="2" marker-end="url(#seta2)"/>
+        <text x="680" y="36" text-anchor="middle" font-size="16" fill="#5d6964">pedidos em análise: segue no catálogo</text>
+        <path d="M1190,204 C1190,300 680,300 680,206" fill="none" stroke="#c9734a" stroke-width="2.5" stroke-dasharray="8 7" marker-end="url(#seta3)"/>
+        <text x="935" y="300" text-anchor="middle" font-size="17" fill="#8d4a2a" font-weight="600">devolução: nova entrada, motivo registrado</text>
       </svg>
       <div class="grade g3" style="margin-top:34px;gap:22px">
         <div class="cartao" style="padding:24px 28px"><p><strong>Triagem por regras</strong>: cadastro completo, triagem aprovada, moradia compatível e limite de devoluções. Uma regra reprovada barra a aprovação.</p></div>
         <div class="cartao" style="padding:24px 28px"><p><strong>Cadastro alterado volta à análise</strong>: quem muda os dados precisa de nova avaliação da equipe.</p></div>
-        <div class="cartao" style="padding:24px 28px"><p><strong>Um pedido por vez</strong>: o animal fica reservado no primeiro pedido, e um índice único no banco impede um segundo em análise.</p></div>
+        <div class="cartao" style="padding:24px 28px"><p><strong>Um animal, uma adoção</strong>: vários adotantes podem pedir o mesmo animal; ao aprovar um, os outros pedidos são recusados na mesma transação.</p></div>
       </div>
     </div>
   </section>
@@ -584,8 +580,8 @@
     </div>
     <div class="corpo">
       <div class="grade g4" style="margin-bottom:46px">
-        <div><div class="numero">117</div><div class="numero-legenda">funções de teste em Go</div></div>
-        <div><div class="numero">162</div><div class="numero-legenda">subtestes de cenários</div></div>
+        <div><div class="numero">120</div><div class="numero-legenda">funções de teste em Go</div></div>
+        <div><div class="numero">164</div><div class="numero-legenda">subtestes de cenários</div></div>
         <div><div class="numero">90<small>%</small></div><div class="numero-legenda">de cobertura da API; o CI barra abaixo de 60%</div></div>
         <div><div class="numero">5</div><div class="numero-legenda">cenários de ponta a ponta no navegador</div></div>
       </div>

@@ -40,7 +40,7 @@ Valores de **teste**, públicos, só para a apresentação. Nunca use em um sist
 | Papel | E-mail | Senha | O que dá para mostrar |
 |---|---|---|---|
 | Administrador | `admin@abrigo.local` | `admin-demo-123` | Indicadores, cadastro de funcionário e tudo da equipe |
-| Funcionário | `funcionario@abrigo.local` | `func-demo-123` | Animais, pedidos (há um pedido em análise do João), adotantes, devolução |
+| Funcionário | `funcionario@abrigo.local` | `func-demo-123` | Animais, pedidos (o Simba tem dois pedidos em análise, do João e da Maria), adotantes, devolução |
 | Adotante (triagem aprovada) | `maria@demo.local` | `adotante-demo-123` | Pedir um animal do catálogo, ver as adoções dela |
 | Adotante (triagem pendente) | `joao@demo.local` | `adotante-demo-123` | Pedido em análise; a triagem barra a aprovação |
 | Adotante (triagem aprovada) | `carla@demo.local` | `adotante-demo-123` | Histórico com adoção |
