@@ -2009,6 +2009,7 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 ### 30/11/2026: Motivo da recusa opcional
 
 - A equipe pode recusar um pedido sem escrever motivo (decisão D43). API, tela, testes, `docs/api.md` e `plano.md` atualizados. Cobertura total: 90,3%.
+- Slide 15 (Demonstração): o "roteiro sugerido" saiu, e no lugar entrou o link do vídeo de demonstração no Google Drive, que abre em outra aba.
 
 **Próximo passo:** ensaiar a apresentação junto com a demonstração (seção 9.7). Antes, `docker compose down -v` e `docker compose up -d` para voltar aos dados do seed.
 
