@@ -2061,6 +2061,7 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 - Visitante que escolhe um animal e cria a conta volta para o mesmo animal depois de preencher o cadastro.
 - API: uma mensagem nova, "escolha o motivo da devolução", no lugar da lista de códigos.
 - Testes: cenário novo [sessao.cy.js](web/cypress/e2e/sessao.cy.js) (senha errada, sair, sessão vencida, criar conta a partir de um animal); os de adoção e devolução seguem o fluxo novo.
+- Apresentação: o slide de testes passou de 5 para 10 cenários de ponta a ponta.
 
 **Próximo passo:** ensaiar a apresentação junto com a demonstração (seção 9.7). Antes, `docker compose down -v` e `docker compose up -d` para voltar aos dados do seed.
 
