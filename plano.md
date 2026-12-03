@@ -545,10 +545,10 @@ Badge do CI no `README.md`.
 | Sobre nós | `/sobre` | todos | Parágrafo de apresentação do abrigo (texto fictício) |
 | Contato | `/contato` | todos | Telefone, e-mail, endereço em Natal/RN e horário de visitas (dados fictícios) |
 | Login e cadastro | `/login`, `/registrar` | visitante | |
-| Minha área | `/minha-area` | adotante | Formulário de cadastro, status da triagem, meus pedidos e adoções |
+| Minha área | `/minha-area` | adotante | Pedidos e adoções numa lista só, cadastro e status da triagem |
 | Animais | `/abrigo/animais` | funcionário, admin | Lista com status; formulário de animal e entrada (origem em lista, saúde obrigatória, CEP separado, "data estimada"); detalhe com histórico de entradas, procedimentos e desfecho |
-| Pedidos | `/abrigo/pedidos` | funcionário, admin | Aprovar ou recusar, ver resultado da triagem |
-| Adotantes e adoções | `/abrigo/adotantes` | funcionário, admin | Aprovar triagem, ver adoções, registrar devolução com motivo |
+| Pedidos | `/abrigo/pedidos` | funcionário, admin | Resultado da triagem, aprovar ou recusar, adoções feitas e devolução com motivo |
+| Adotantes | `/abrigo/adotantes` | funcionário, admin | Dados de contato e moradia, aprovar ou reprovar a triagem |
 | Painel | `/admin` | admin | Quatro indicadores (cartões e barras de reentrada por espécie) e criação de funcionário |
 
 ### 10.2 Decisões

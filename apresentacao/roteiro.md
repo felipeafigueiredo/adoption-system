@@ -234,7 +234,7 @@ Também houve cuidado com acessibilidade: foco visível, navegação por teclado
 
 1. **Como gestor** (`funcionario@abrigo.local` / `func-demo-123`): em Animais, "Novo animal". Preencher o nome e a espécie e escolher a condição de saúde "saudável", para ele entrar como Disponível. Salvar e mostrar o animal na lista.
 2. **Como adotante** (`professor@demo.local` / `12345678`, cadastro completo e triagem aprovada): abrir o catálogo, clicar no animal novo, mostrar o painel com os detalhes e clicar em "Quero adotar". O animal continua no catálogo: o pedido não o reserva.
-3. **Como gestor**: em Pedidos aparecem todas as solicitações. No pedido do professor, abrir "Ver triagem" (todas as regras passam) e clicar em "Aprovar". Em Animais, o animal aparece como Adotado, e ele sai do catálogo.
+3. **Como gestor**: em Pedidos aparecem todas as solicitações. No pedido do professor, mostrar o resultado da triagem (todas as regras passaram), clicar em "Aprovar" e confirmar. Em Animais, o animal aparece como Adotado, e ele sai do catálogo.
 
 **[Voltar para a apresentação.]**
 

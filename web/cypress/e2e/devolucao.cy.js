@@ -31,19 +31,19 @@ describe('Devolução', () => {
 
     // Pela tela: registrar a devolução
     cy.entrarComoAdmin()
-    cy.get('[data-cy=menu-adotantes]').click()
-    cy.contains('[data-cy=adocao]', nomeAnimal).within(() => {
+    cy.get('[data-cy=menu-pedidos]').click()
+    cy.contains('[data-cy=pedido]', nomeAnimal).within(() => {
       cy.get('[data-cy=btn-devolucao]').click()
-      cy.get('[data-cy=devolucao-enviar]').click() // sem motivo: a API recusa
+      cy.get('[data-cy=dialogo-confirmar]').click() // sem motivo: a API recusa
     })
-    cy.get('[data-cy=mensagem]').should('contain', 'motivo')
-    cy.contains('[data-cy=adocao]', nomeAnimal).within(() => {
+    cy.get('[data-cy=form-devolucao] [data-cy=mensagem]').should('contain', 'motivo')
+    cy.contains('[data-cy=pedido]', nomeAnimal).within(() => {
       cy.get('[data-cy=devolucao-motivo]').select('mudanca')
       cy.get('[data-cy=devolucao-detalhe]').type('mudou de cidade')
-      cy.get('[data-cy=devolucao-enviar]').click()
+      cy.get('[data-cy=dialogo-confirmar]').click()
     })
     cy.get('[data-cy=mensagem]').should('contain', 'Devolução registrada')
-    cy.contains('[data-cy=adocao]', nomeAnimal).should('contain', 'Devolvido')
+    cy.contains('[data-cy=pedido]', nomeAnimal).should('contain', 'Devolvido')
 
     // A ficha mostra 2 entradas, a nova com origem "Devolução"
     cy.get('@animalId').then((animalId) => cy.visit(`/abrigo/animais/${animalId}`))

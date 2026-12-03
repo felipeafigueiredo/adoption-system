@@ -1,43 +1,48 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import { api } from '../api.js'
-import { useSessao } from '../sessao.jsx'
-import { Mensagem } from '../componentes/Comuns.jsx'
+import { paginaInicial, useSessao } from '../sessao.jsx'
+import { Cabecalho, Mensagem } from '../componentes/Comuns.jsx'
+import CampoSenha from '../componentes/CampoSenha.jsx'
 
 // Cria uma conta de ADOTANTE. Contas de funcionário só o admin cria (no Painel).
 export default function Registrar() {
-  const { entrar } = useSessao()
-  const navegar = useNavigate()
+  const { usuario, entrar } = useSessao()
+  const { state } = useLocation()
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
-  const [msg, setMsg] = useState(null)
+  const [erro, setErro] = useState(null)
+  const [enviando, setEnviando] = useState(false)
+
+  // Conta criada: segue para o cadastro, levando junto o animal que a pessoa queria (state).
+  if (usuario) return <Navigate to={paginaInicial(usuario.papel)} replace state={state} />
 
   async function enviar(e) {
     e.preventDefault()
+    setEnviando(true)
+    setErro(null)
     try {
       await api('/auth/registrar', { metodo: 'POST', corpo: { email, senha } })
       await entrar(email, senha)
-      navegar('/minha-area', { replace: true })
-    } catch (erro) {
-      setMsg({ tipo: 'erro', texto: erro.message })
+    } catch (falha) {
+      setErro(falha.message)
+      setEnviando(false)
     }
   }
 
   return (
     <section className="estreito">
-      <h1>Criar conta de adotante</h1>
+      <Cabecalho titulo="Criar conta" texto="Para pedir a adoção de um animal." />
       <form onSubmit={enviar} className="formulario">
         <label>
           E-mail
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" data-cy="registrar-email" />
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus autoComplete="username" data-cy="registrar-email" />
         </label>
-        <label>
-          Senha (8 a 72 caracteres)
-          <input type="password" value={senha} onChange={(e) => setSenha(e.target.value)} required minLength={8} maxLength={72} autoComplete="new-password" data-cy="registrar-senha" />
-        </label>
-        <Mensagem msg={msg} />
-        <button type="submit" data-cy="registrar-enviar">Criar conta</button>
+        <CampoSenha valor={senha} aoMudar={setSenha} dica="De 8 a 72 caracteres." minLength={8} maxLength={72} autoComplete="new-password" data-cy="registrar-senha" />
+        <Mensagem texto={erro} />
+        <button type="submit" disabled={enviando} data-cy="registrar-enviar">{enviando ? 'Criando…' : 'Criar conta'}</button>
       </form>
+      <p className="dica">Já tem conta? <Link to="/login" state={state}>Entre</Link>.</p>
     </section>
   )
 }

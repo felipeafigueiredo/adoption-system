@@ -1,103 +1,139 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../api.js'
-import { Mensagem, useCarregar } from '../componentes/Comuns.jsx'
-import { MORADIAS, STATUS_PEDIDO, TRIAGEM, dataBR, opcoes } from '../rotulos.jsx'
+import { useAvisar } from '../componentes/Aviso.jsx'
+import { Cabecalho, Carregado, Mensagem, Selo, useCarregar } from '../componentes/Comuns.jsx'
+import { MORADIAS, SITUACAO_PEDIDO, TRIAGEM, cpfBR, dataBR, juntarAdocoes, opcoes, telefoneBR } from '../rotulos.jsx'
 
 const VAZIO = { nome: '', cpf: '', telefone: '', cidade: '', tipo_moradia: 'casa', tem_outros_pets: false }
 
 export default function MinhaArea() {
-  const [form, setForm] = useState(VAZIO)
-  const [cadastro, setCadastro] = useState(null)
-  const [msg, setMsg] = useState(null)
-  const pedidos = useCarregar(() => api('/pedidos'), [])
-  const adocoes = useCarregar(() => api('/adocoes'), [])
-
-  // 404 = ainda não preencheu o cadastro: mostra o formulário vazio.
-  useEffect(() => {
-    api('/adotantes/eu')
-      .then((a) => {
-        setCadastro(a)
-        setForm({ ...VAZIO, ...a })
-      })
-      .catch(() => {})
-  }, [])
-
-  function mudar(campo, valor) {
-    setForm((f) => ({ ...f, [campo]: valor }))
-  }
-
-  async function salvar(e) {
-    e.preventDefault()
-    try {
-      const { nome, cpf, telefone, cidade, tipo_moradia, tem_outros_pets } = form
-      const a = await api('/adotantes/eu', { metodo: 'PUT', corpo: { nome, cpf, telefone, cidade, tipo_moradia, tem_outros_pets } })
-      setCadastro(a)
-      setMsg({ tipo: 'ok', texto: 'Cadastro salvo. A equipe do abrigo vai avaliar a sua triagem.' })
-    } catch (erro) {
-      setMsg({ tipo: 'erro', texto: erro.message })
-    }
-  }
+  // 404 = ainda não preencheu o cadastro. Outras falhas são falhas de verdade.
+  const cadastro = useCarregar(
+    () => api('/adotantes/eu').catch((e) => { if (e.status === 404) return VAZIO; throw e }),
+    [],
+  )
+  // Uma lista só: a adoção é o pedido que deu certo, não outra coisa.
+  const pedidos = useCarregar(async () => juntarAdocoes(...(await Promise.all([api('/pedidos'), api('/adocoes')]))), [])
 
   return (
     <section>
-      <h1>Minha área</h1>
+      <Cabecalho titulo="Minha área" />
       <div className="colunas">
         <div>
-          <h2>Meu cadastro</h2>
-          {cadastro && (
-            <p>
-              Triagem:{' '}
-              <span className={`selo triagem-${cadastro.status_triagem}`} data-cy="status-triagem">
-                {TRIAGEM[cadastro.status_triagem]}
-              </span>
-            </p>
-          )}
-          <form onSubmit={salvar} className="formulario">
-            <label>Nome<input value={form.nome} onChange={(e) => mudar('nome', e.target.value)} required data-cy="adotante-nome" /></label>
-            <label>CPF<input value={form.cpf} onChange={(e) => mudar('cpf', e.target.value)} required placeholder="000.000.000-00" data-cy="adotante-cpf" /></label>
-            <label>Telefone<input value={form.telefone} onChange={(e) => mudar('telefone', e.target.value)} data-cy="adotante-telefone" /></label>
-            <label>Cidade<input value={form.cidade} onChange={(e) => mudar('cidade', e.target.value)} data-cy="adotante-cidade" /></label>
-            <label>
-              Moradia
-              <select value={form.tipo_moradia} onChange={(e) => mudar('tipo_moradia', e.target.value)} data-cy="adotante-moradia">
-                {opcoes(MORADIAS)}
-              </select>
-            </label>
-            <label className="linha">
-              <input type="checkbox" checked={form.tem_outros_pets} onChange={(e) => mudar('tem_outros_pets', e.target.checked)} />
-              Tenho outros animais
-            </label>
-            <Mensagem msg={msg} />
-            <button type="submit" data-cy="adotante-salvar">Salvar cadastro</button>
-          </form>
-          <p className="dica">Ao alterar o cadastro, a triagem volta para "Pendente" até a equipe avaliar de novo.</p>
+          <h2>Pedidos e adoções</h2>
+          <Carregado de={pedidos}>
+            {(lista) => lista.length === 0 ? (
+              <div className="vazio">
+                <p>Você ainda não pediu nenhum animal.</p>
+                <Link className="botao secundario" to="/">Ver os animais</Link>
+              </div>
+            ) : (
+              <ul className="lista">{lista.map((p) => <Pedido key={p.id} pedido={p} />)}</ul>
+            )}
+          </Carregado>
         </div>
-
         <div>
-          <h2>Meus pedidos</h2>
-          {pedidos.dados?.length === 0 && <p>Nenhum pedido ainda. Escolha um animal no catálogo.</p>}
-          <ul className="lista">
-            {pedidos.dados?.map((p) => (
-              <li key={p.id} data-cy="meu-pedido">
-                <strong>{p.animal_nome || `Animal #${p.animal_id}`}</strong> · {dataBR(p.criado_em)} ·{' '}
-                <span className={`selo pedido-${p.status}`}>{STATUS_PEDIDO[p.status]}</span>
-                {p.motivo_recusa && <div className="dica">Motivo: {p.motivo_recusa}</div>}
-              </li>
-            ))}
-          </ul>
-
-          <h2>Minhas adoções</h2>
-          {adocoes.dados?.length === 0 && <p>Nenhuma adoção ainda.</p>}
-          <ul className="lista">
-            {adocoes.dados?.map((a) => (
-              <li key={a.id} data-cy="minha-adocao">
-                <strong>{a.animal_nome}</strong> · adotado em {dataBR(a.data)}
-                {a.devolucao && <div className="dica">Devolvido em {dataBR(a.devolucao.data)}</div>}
-              </li>
-            ))}
-          </ul>
+          <h2>Meu cadastro</h2>
+          <Carregado de={cadastro}>
+            {(c) => <Cadastro key={c.id || 'novo'} dados={c} aoSalvar={cadastro.recarregar} />}
+          </Carregado>
         </div>
       </div>
     </section>
+  )
+}
+
+function Pedido({ pedido: p, pedido: { adocao } }) {
+  let situacao = `Pedido em ${dataBR(p.criado_em)}`
+  if (adocao) situacao = `Adotado em ${dataBR(adocao.data)}`
+  if (adocao?.devolucao) situacao = `Adotado em ${dataBR(adocao.data)}, devolvido em ${dataBR(adocao.devolucao.data)}`
+  return (
+    <li className="linha-lista" data-cy={adocao ? 'minha-adocao' : 'meu-pedido'}>
+      <div>
+        <strong>{p.animal_nome || `Animal nº ${p.animal_id}`}</strong>
+        <p className="dica">{situacao}{p.motivo_recusa && `. Motivo da recusa: ${p.motivo_recusa}`}</p>
+      </div>
+      <Selo status={p.situacao} rotulos={SITUACAO_PEDIDO} />
+    </li>
+  )
+}
+
+const SITUACAO = {
+  pendente: 'A equipe do abrigo vai avaliar seus dados. Você já pode pedir um animal.',
+  aprovado: 'Tudo certo com seus dados.',
+  reprovado: 'Fale com o abrigo para entender o motivo e saber como seguir.',
+}
+
+// Com cadastro salvo, mostra os dados; o formulário só abre em "Editar", porque
+// salvar de novo faz a triagem voltar para "Pendente".
+function Cadastro({ dados, aoSalvar }) {
+  const avisar = useAvisar()
+  const navegar = useNavigate()
+  const { state } = useLocation()
+  const novo = !dados.id
+  const [editando, setEditando] = useState(novo)
+  const [form, setForm] = useState({ ...dados, cpf: cpfBR(dados.cpf) })
+  const [erro, setErro] = useState(null)
+  const [enviando, setEnviando] = useState(false)
+  const mudar = (campo) => (e) => setForm({ ...form, [campo]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
+
+  async function salvar(e) {
+    e.preventDefault()
+    setEnviando(true)
+    setErro(null)
+    try {
+      const { nome, cpf, telefone, cidade, tipo_moradia, tem_outros_pets } = form
+      await api('/adotantes/eu', { metodo: 'PUT', corpo: { nome, cpf, telefone, cidade, tipo_moradia, tem_outros_pets } })
+      // Veio do catálogo para se cadastrar? Volta ao animal que queria.
+      if (novo && state?.voltarPara?.startsWith('/?animal=')) return navegar(state.voltarPara, { state: { aviso: 'Cadastro salvo. Agora é só pedir a adoção.' } })
+      avisar('Cadastro salvo.')
+      if (!novo) setEditando(false) // no primeiro cadastro, quem troca a tela é a recarga
+      aoSalvar()
+    } catch (falha) {
+      setErro(falha.message)
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  if (!editando) {
+    return (
+      <div className="caixa">
+        <div className="situacao">
+          <span data-cy="status-triagem"><Selo status={dados.status_triagem} rotulos={TRIAGEM} /></span>
+          <p className="dica">{SITUACAO[dados.status_triagem]}</p>
+        </div>
+        <dl className="detalhes">
+          <dt>Nome</dt><dd>{dados.nome}</dd>
+          <dt>CPF</dt><dd>{cpfBR(dados.cpf)}</dd>
+          <dt>Telefone</dt><dd>{telefoneBR(dados.telefone) || 'Não informado'}</dd>
+          <dt>Cidade</dt><dd>{dados.cidade || 'Não informada'}</dd>
+          <dt>Moradia</dt><dd>{MORADIAS[dados.tipo_moradia]}</dd>
+          <dt>Outros animais</dt><dd>{dados.tem_outros_pets ? 'Sim' : 'Não'}</dd>
+        </dl>
+        <button className="secundario" onClick={() => setEditando(true)}>Editar</button>
+      </div>
+    )
+  }
+
+  return (
+    <form onSubmit={salvar} className="formulario caixa">
+      <p className="dica">
+        {novo ? 'O abrigo usa estes dados para avaliar seus pedidos.' : 'Ao salvar, seus dados passam por uma nova avaliação da equipe.'}
+      </p>
+      <label>Nome<input value={form.nome} onChange={mudar('nome')} required autoComplete="name" data-cy="adotante-nome" /></label>
+      <label>CPF<input value={form.cpf} onChange={mudar('cpf')} required inputMode="numeric" placeholder="000.000.000-00" data-cy="adotante-cpf" /></label>
+      {/* A triagem exige telefone e cidade: melhor pedir aqui do que recusar depois. */}
+      <label>Telefone com DDD<input type="tel" value={form.telefone} onChange={mudar('telefone')} required autoComplete="tel" data-cy="adotante-telefone" /></label>
+      <label>Cidade<input value={form.cidade} onChange={mudar('cidade')} required autoComplete="address-level2" data-cy="adotante-cidade" /></label>
+      <label>Moradia<select value={form.tipo_moradia} onChange={mudar('tipo_moradia')} data-cy="adotante-moradia">{opcoes(MORADIAS)}</select></label>
+      <label className="linha"><input type="checkbox" checked={form.tem_outros_pets} onChange={mudar('tem_outros_pets')} /> Tenho outros animais</label>
+      <Mensagem texto={erro} />
+      <div className="acoes">
+        <button type="submit" disabled={enviando} data-cy="adotante-salvar">{enviando ? 'Salvando…' : 'Salvar cadastro'}</button>
+        {!novo && <button type="button" className="secundario" onClick={() => { setForm({ ...dados, cpf: cpfBR(dados.cpf) }); setErro(null); setEditando(false) }}>Cancelar</button>}
+      </div>
+    </form>
   )
 }

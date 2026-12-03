@@ -1,86 +1,76 @@
 import { useState } from 'react'
 import { api } from '../api.js'
 import { useSessao } from '../sessao.jsx'
-import { Mensagem, useCarregar } from '../componentes/Comuns.jsx'
-import { ESPECIES, porcentagem } from '../rotulos.jsx'
+import { Cabecalho, Carregado, useCarregar } from '../componentes/Comuns.jsx'
+import CampoSenha from '../componentes/CampoSenha.jsx'
+import { DialogoForm } from '../componentes/Dialogo.jsx'
+import { ESPECIES, plural, porcentagem } from '../rotulos.jsx'
 
 export default function Admin() {
   const { recursos } = useSessao()
+  const [novo, setNovo] = useState(false)
   return (
     <section>
-      <h1>Painel do administrador</h1>
+      <Cabecalho titulo="Painel">
+        <button className="secundario" onClick={() => setNovo(true)} data-cy="btn-novo-funcionario">Nova conta de funcionário</button>
+      </Cabecalho>
       {/* Feature flag: com FEATURE_INDICADORES desligada, a API nem tem a rota. */}
-      {recursos.indicadores ? <Indicadores /> : <p className="dica">O painel de indicadores está desligado nesta instalação.</p>}
-      <NovoFuncionario />
+      {recursos.indicadores === false && <p className="dica">O painel de indicadores está desligado nesta instalação.</p>}
+      {recursos.indicadores && <Indicadores />}
+      {novo && <NovoFuncionario aoFechar={() => setNovo(false)} />}
     </section>
   )
 }
 
 function Indicadores() {
-  const { dados: ind, erro } = useCarregar(() => api('/indicadores'), [])
-  if (erro) return <Mensagem msg={{ tipo: 'erro', texto: erro.message }} />
-  if (!ind) return <p>Carregando…</p>
+  const indicadores = useCarregar(() => api('/indicadores'), [])
   return (
-    <>
-      <div className="grade indicadores" data-cy="indicadores">
-        <Cartao titulo="Taxa de adoção" valor={porcentagem(ind.taxa_adocao)} barra={ind.taxa_adocao}
-          detalhe={`${ind.adocoes} de ${ind.entradas_encerradas} saídas foram adoções`} />
-        <Cartao titulo="Tempo até a adoção" valor={`${ind.tempo_medio_adocao_dias.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} dias`}
-          detalhe="média entre a entrada e a adoção" />
-        <Cartao titulo="Taxa de devolução" valor={porcentagem(ind.taxa_devolucao)} barra={ind.taxa_devolucao} ruim
-          detalhe={`${ind.devolucoes} devolução(ões) em ${ind.adocoes} adoções`} />
-      </div>
-      <h2>Taxa de reentrada por espécie</h2>
-      <div className="grafico" data-cy="grafico-reentrada">
-        {ind.reentrada_por_especie.length === 0 && <p>Sem entradas ainda.</p>}
-        {ind.reentrada_por_especie.map((r) => (
-          <div key={r.especie} className="barra-grafico">
-            <span className="rotulo">{ESPECIES[r.especie]}</span>
-            <div className="trilho"><div className="preenchido" style={{ width: `${Math.max(r.taxa * 100, 1)}%` }} /></div>
-            <span>{porcentagem(r.taxa)} ({r.reentradas} de {r.entradas})</span>
+    <Carregado de={indicadores}>
+      {(ind) => (
+        <>
+          <dl className="indicadores caixa" data-cy="indicadores">
+            <Numero titulo="Taxa de adoção" valor={porcentagem(ind.taxa_adocao)}
+              detalhe={`${ind.adocoes} de ${plural(ind.entradas_encerradas, 'saída', 'saídas')} do abrigo`} />
+            <Numero titulo="Tempo até a adoção" valor={`${ind.tempo_medio_adocao_dias.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} dias`}
+              detalhe="Média desde a chegada" />
+            <Numero titulo="Taxa de devolução" valor={porcentagem(ind.taxa_devolucao)}
+              detalhe={`${ind.devolucoes} de ${plural(ind.adocoes, 'adoção', 'adoções')}`} />
+          </dl>
+          <h2>Reentradas no abrigo, por espécie</h2>
+          <div className="caixa grafico" data-cy="grafico-reentrada">
+            {ind.reentrada_por_especie.length === 0 && <p className="dica">Nenhuma entrada registrada.</p>}
+            {ind.reentrada_por_especie.map((r) => (
+              <div key={r.especie} className="barra-grafico">
+                <span>{ESPECIES[r.especie]}</span>
+                <div className="trilho"><div style={{ width: `${r.taxa * 100}%` }} /></div>
+                <span><strong>{porcentagem(r.taxa)}</strong> {r.reentradas} de {plural(r.entradas, 'entrada', 'entradas')}</span>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-    </>
+        </>
+      )}
+    </Carregado>
   )
 }
 
-// Cartão com o número grande e, se houver taxa, uma barra de 0 a 100%.
-function Cartao({ titulo, valor, detalhe, barra, ruim }) {
+function Numero({ titulo, valor, detalhe }) {
   return (
-    <div className="cartao indicador">
-      <h3>{titulo}</h3>
-      <p className="numero">{valor}</p>
-      {barra !== undefined && (
-        <div className="trilho"><div className={`preenchido ${ruim ? 'ruim' : ''}`} style={{ width: `${Math.min(barra * 100, 100)}%` }} /></div>
-      )}
-      <p className="dica">{detalhe}</p>
+    <div>
+      <dt>{titulo}</dt>
+      <dd className="numero">{valor}</dd>
+      <dd className="dica">{detalhe}</dd>
     </div>
   )
 }
 
-function NovoFuncionario() {
+function NovoFuncionario({ aoFechar }) {
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
-  const [msg, setMsg] = useState(null)
-  async function enviar(e) {
-    e.preventDefault()
-    try {
-      await api('/usuarios', { metodo: 'POST', corpo: { email, senha } })
-      setMsg({ tipo: 'ok', texto: `Conta de funcionário criada para ${email}.` })
-      setEmail('')
-      setSenha('')
-    } catch (erro) {
-      setMsg({ tipo: 'erro', texto: erro.message })
-    }
-  }
   return (
-    <form onSubmit={enviar} className="formulario caixa estreito">
-      <h2>Criar conta de funcionário</h2>
-      <label>E-mail<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
-      <label>Senha<input type="password" value={senha} onChange={(e) => setSenha(e.target.value)} required minLength={8} autoComplete="new-password" /></label>
-      <Mensagem msg={msg} />
-      <button type="submit">Criar</button>
-    </form>
+    <DialogoForm titulo="Nova conta de funcionário" confirmar="Criar conta" sucesso={`Conta criada para ${email}.`} aoFechar={aoFechar}
+      enviar={() => api('/usuarios', { metodo: 'POST', corpo: { email, senha } })}>
+      <label>E-mail<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="off" /></label>
+      <CampoSenha valor={senha} aoMudar={setSenha} dica="De 8 a 72 caracteres." minLength={8} maxLength={72} autoComplete="new-password" />
+    </DialogoForm>
   )
 }

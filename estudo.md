@@ -754,7 +754,7 @@ O repositório em memória não consegue provar nada disso, porque não tem tran
 |---|---|---|---|
 | Unidade | Máquina de estados, triagem, `AdocaoService`, JWT e senha, com repositórios falsos | `testing` + `testify` | Muitos |
 | Integração | As rotas da API de verdade, com middlewares e Postgres real | `httptest` + Postgres do Compose (ou do CI) | Um conjunto por endpoint |
-| Sistema (E2E) | O navegador clicando nas telas | Cypress | Três cenários: adoção, devolução, acesso negado |
+| Sistema (E2E) | O navegador clicando nas telas | Cypress | Quatro cenários: adoção, devolução, acesso negado, sessão |
 
 #### Testes E2E com Cypress na prática (semana 4)
 - **O que o Cypress faz:** abre um navegador de verdade, visita as páginas, clica, digita e confere o que aparece. Ele não sabe nada do código: testa o sistema como um usuário.
@@ -766,13 +766,14 @@ O repositório em memória não consegue provar nada disso, porque não tem tran
   cy.contains('[data-cy=card-animal]', nomeAnimal).find('[data-cy=btn-adotar]').click()
   cy.get('[data-cy=mensagem]').should('contain', 'Pedido enviado')
   ```
-- **Os três cenários** ([web/cypress/e2e/](web/cypress/e2e/)):
+- **Os cenários** ([web/cypress/e2e/](web/cypress/e2e/)):
 
 | Arquivo | O que faz pela tela | O que prova |
 |---|---|---|
 | `adocao.cy.js` | Funcionário cadastra um gato (primeiro sem condição de saúde: a API recusa), adotante cria conta e preenche o cadastro, pede o gato, funcionário vê a triagem recusar, aprova a triagem, aprova o pedido | O fluxo principal inteiro, e que o erro da API (RN01) aparece na tela |
 | `devolucao.cy.js` | Prepara uma adoção **pela API** e então registra a devolução **pela tela** (primeiro sem motivo: a API recusa) | Devolução com motivo, animal de volta a "Disponível", 2 entradas na ficha, de volta ao catálogo |
 | `autorizacao.cy.js` | Visitante abre página protegida; adotante abre página da equipe; adotante chama a API direto | A tela redireciona **e** a API responde 401/403 mesmo pulando a tela |
+| `sessao.cy.js` | Senha errada; sair; abrir o login já logado; token vencido; criar conta a partir de um animal | Cada situação mostra o aviso certo e leva à página certa (E19, E20) |
 
 - **Regras contra testes flaky** usadas aqui:
   1. **Nenhuma espera fixa.** Nada de `cy.wait(2000)`. O `should` do Cypress tenta de novo sozinho por até 4 segundos, até a condição valer.
@@ -953,21 +954,22 @@ O front é uma **SPA** (*Single Page Application*): o navegador baixa uma págin
 - [web/src/api.js](web/src/api.js) é o **único** arquivo que chama `fetch`. Ele:
   1. põe `Authorization: Bearer <token>` em toda requisição;
   2. transforma `{"erro": "..."}` da API numa exceção com a mensagem, que a tela mostra como está (a mensagem "a condição de saúde é obrigatória" vem do service em Go);
-  3. em **401 com sessão aberta** (token vencido ou conta desativada), limpa a sessão e manda para `/login?expirou=1`.
+  3. em **401 com sessão aberta** (token vencido ou conta desativada), dispara o evento `sessao-expirada`. O `SessaoProvider` ouve, encerra a sessão e mostra o aviso; a rota protegida manda para o login guardando o caminho, e depois de entrar a pessoa volta para onde estava;
+  4. sem conexão, troca o "Failed to fetch" do navegador por uma mensagem que a pessoa entende.
 - **Por que importa:** se a forma de autenticar mudar, muda-se um arquivo. É o mesmo raciocínio do Repository no backend.
 - **Validação:** o front não repete as regras de negócio. Ele envia, e a API responde com o erro certo. Assim não existem duas versões da mesma regra para manter (e a da API seria a única que vale, de qualquer jeito).
 
 #### Painel lateral (gaveta) com os detalhes do animal
 - **O que é:** ao clicar num cartão do catálogo, um painel desliza da direita com todos os dados do animal e o botão "Quero adotar" no fim. O catálogo continua por trás, escurecido. Em inglês, esse componente é chamado de *drawer* (gaveta).
-- **Como funciona:** o catálogo guarda no estado qual animal está aberto (`const [aberto, setAberto] = useState(null)`). Se `aberto` tem um animal, o componente [PainelAnimal](web/src/componentes/PainelAnimal.jsx) é desenhado; se é `null`, não. Abrir e fechar é só mudar esse estado. É a regra "a tela é função do estado" de novo.
+- **Como funciona:** qual animal está aberto fica no endereço (`/?animal=3`, lido com `useSearchParams`). Se há um animal no endereço, o componente [PainelAnimal](web/src/componentes/PainelAnimal.jsx) é desenhado; senão, não. Com isso o link pode ser compartilhado e o "voltar" do navegador fecha o painel.
 - **Não precisa de outra chamada à API:** a lista do catálogo já trouxe todos os campos de cada animal. O painel só mostra o que já está na memória.
 - **Cuidados de acessibilidade**, que qualquer janela por cima da página precisa:
   - o cartão inteiro é um `<button>`, então funciona com Tab + Enter, não só com o mouse;
-  - o painel tem `role="dialog"` e `aria-modal="true"`, que avisam o leitor de tela que abriu uma janela;
-  - ao abrir, o foco vai para o botão de fechar; a tecla **Esc** fecha; clicar fora (no fundo escuro) fecha;
-  - a página de trás para de rolar enquanto o painel está aberto;
+  - o painel é um `<dialog>` do próprio navegador, aberto com `showModal()`. Ele avisa o leitor de tela que abriu uma janela, prende o Tab dentro dela e, ao fechar, devolve o foco ao cartão que foi clicado;
+  - a tecla **Esc** fecha; clicar fora (no fundo escuro) fecha;
+  - o mesmo componente ([Dialogo.jsx](web/src/componentes/Dialogo.jsx)) serve para todos os formulários da equipe. Neles, clicar fora não fecha, para não perder o que foi digitado;
   - quem pediu ao sistema operacional "menos animação" não vê o deslizar (`prefers-reduced-motion`).
-- **Erros:** se a API recusar o pedido (ex.: outra pessoa reservou o animal um segundo antes), a mensagem aparece dentro do próprio painel, onde a pessoa está olhando. No sucesso, o painel fecha, a mensagem aparece no topo e o animal sai do catálogo.
+- **Erros:** se a API recusar o pedido (ex.: o animal acabou de ser adotado), a mensagem aparece dentro do próprio painel, onde a pessoa está olhando. No sucesso, o painel fecha, o aviso aparece no rodapé da janela e o cartão ganha a etiqueta "Pedido enviado".
 
 #### Fallback da SPA
 - Se você abre `http://localhost:3000/abrigo/pedidos` direto, o nginx procuraria um arquivo `abrigo/pedidos` e daria 404. Esse arquivo não existe: a rota é do React.
@@ -1220,6 +1222,20 @@ Cada decisão tem o **contexto**, a **escolha**, as **alternativas** considerada
 - **Motivo:** pedido do usuário, para a equipe recusar com um clique.
 - **No código:** saiu a validação do `AdocaoService.Recusar`; o handler aceita o corpo vazio (`io.EOF` do `ShouldBindJSON`). O teste `TestRecusar_ExigeMotivo` virou `TestRecusar_MotivoOpcional`, e o teste do handler confere os três formatos de corpo.
 
+### D44: Cada ferramenta em um lugar só
+- **Contexto:** uma revisão de usabilidade percorreu o portal com cada perfil. A mesma adoção aparecia como "pedido aprovado" em Pedidos e de novo em "Adotantes e adoções". Em "Minha área" também havia duas listas. O menu da equipe misturava o site público com as ferramentas, e o rodapé repetia o menu.
+- **Escolha:**
+  - **Pedidos** acompanha tudo, do pedido à devolução. A função `juntarAdocoes` ([rotulos.jsx](web/src/rotulos.jsx)) liga cada pedido à adoção que nasceu dele. **Adotantes** ficou só com pessoas e triagem.
+  - **Menu por perfil:** a equipe vê só as ferramentas, e o site público fica no rodapé. Visitante e adotante veem o site público.
+  - **Triagem junto da decisão:** o resultado aparece no próprio pedido, sem botão "Ver triagem". Se ela não passa, "Aprovar" fica desligado com o motivo ao lado, e há um link para o cadastro da pessoa.
+  - **Confirmação** para aprovar, recusar, registrar saída e devolução. Esses registros não podem ser apagados.
+- **Faltava na tela:** "Editar dados" do animal. A API já tinha o `PATCH /animais/:id`.
+
+### D45: Visual mais sóbrio
+- **Escolha:** fundo quase branco, linhas finas no lugar de sombras e **uma cor só** (verde) reservada para a ação principal. Vermelho só em erro e em confirmação sem volta. O status é um ponto colorido com texto, para a cor nunca informar sozinha.
+- **Retratos:** animais sem foto ganharam um desenho em SVG com a espécie e a cor do pelo do cadastro, no lugar do emoji. Continua sem depender da internet (D34 e D41 valem).
+- **Celular:** menu recolhido e tabelas que viram blocos, sem rolar de lado.
+
 *(Novas decisões serão registradas aqui.)*
 
 ---
@@ -1377,6 +1393,25 @@ O tutorial `web-service-gin` é didático e não foi feito para produção. Prob
 - **Correção:** o login só obedece "voltar para a página X" se quem entrou **pode** abrir X (`destinoAposLogin` e `podeAbrir` em [web/src/sessao.jsx](web/src/sessao.jsx)). Senão, vai para a página inicial do papel. Conferido no navegador: com a anotação velha apontando para animais, o adotante foi para a "Minha área" e viu a adoção.
 - **Como foi achado:** pelo log de requisições da API que o CI guarda quando falha (o passo "Logs em caso de falha"). A sequência das chamadas contou a história que a mensagem do Cypress ("não achei o elemento") não contava.
 - **Lição:** teste E2E pega bugs que nenhum teste de unidade pega, porque eles aparecem só na **sequência** de ações de pessoas diferentes.
+
+### E19: "Sair" largava a pessoa na tela de login
+- **Como apareceu:** na revisão de usabilidade. O código mandava para o catálogo, mas quem saía de uma página protegida acabava em `/login`, sem nenhuma confirmação. É a mesma corrida do E18: a página protegida percebia a sessão vazia antes de a navegação acontecer.
+- **Correção:** sair virou uma **rota pública** (`/sair`, em [App.jsx](web/src/App.jsx)). Quando ela aparece, a página protegida já saiu da tela e não tem mais como reagir. Só então a sessão é encerrada, e o catálogo mostra "Você saiu da sua conta."
+- **Lição:** quando duas reações disputam a mesma mudança, é melhor tirar uma delas de cena do que tentar acertar a ordem.
+
+### E20: Errar a senha mostrava "Sua sessão expirou"
+- **Como apareceu:** abrindo `/login` já logado e digitando uma senha errada. A pessoa era desconectada e lia uma mensagem falsa.
+- **Causa:** o login mandava junto o token antigo. A API respondia 401 por causa da senha, e o `api.js` entendia "token vencido".
+- **Correção:** o login não manda token, e quem já entrou é levado à própria página em vez de ver o formulário.
+
+### E21: Depois das 21h, a data de hoje virava amanhã
+- **Causa:** o formulário de procedimento usava `new Date().toISOString()`, que é a hora de Londres (UTC). Em Natal (UTC-3), depois das 21h, já é o dia seguinte.
+- **Correção:** a função `hoje()` em [rotulos.jsx](web/src/rotulos.jsx) usa o fuso da pessoa.
+
+### E22: Página em branco por causa do `window.scrollTo`
+- **Como apareceu:** durante o redesenho, com o erro "destroy is not a function".
+- **Causa:** `useEffect(() => window.scrollTo(0, 0))` devolve o resultado do `scrollTo`. No Chrome atual ele é uma Promise, e o React espera ali uma função de limpeza.
+- **Correção:** chaves no efeito: `useEffect(() => { window.scrollTo(0, 0) })`.
 
 *(Novos erros serão registrados aqui.)*
 
@@ -1670,23 +1705,29 @@ web/
 │   ├── rotulos.jsx             "rua_recolhimento" → "Recolhido na rua", datas, idade, porcentagem
 │   ├── estilo.css              o visual inteiro (sem biblioteca de componentes)
 │   ├── componentes/
-│   │   ├── Menu.jsx            links conforme o papel; quem está logado; sair
+│   │   ├── Menu.jsx            links conforme o papel; pedidos em análise; quem está logado; sair
+│   │   ├── Aviso.jsx           avisos fixos no rodapé da janela: useAvisar()
+│   │   ├── Dialogo.jsx         janela (<dialog>) e DialogoForm, usado em todas as ações da equipe
+│   │   ├── FormAnimal.jsx      novo animal e editar dados (o mesmo formulário)
+│   │   ├── CampoSenha.jsx      senha com "Mostrar"
+│   │   ├── Retrato.jsx         desenho do animal sem foto, na cor do pelo
+│   │   ├── Icone.jsx           os ícones em SVG
 │   │   ├── PainelAnimal.jsx    painel lateral com os detalhes do animal e "Quero adotar"
-│   │   └── Comuns.jsx          Mensagem, Selo, FotoAnimal, useCarregar
+│   │   └── Comuns.jsx          useCarregar, Carregado, Cabecalho, Filtro, Busca, Selo, FotoAnimal, Mensagem
 │   └── paginas/
 │       ├── Catalogo.jsx        /                    cards, filtro por espécie; clique abre o PainelAnimal
 │       ├── Sobre.jsx           /sobre               apresentação do abrigo
 │       ├── Contato.jsx         /contato             telefone, e-mail, endereço (fictícios)
 │       ├── Login.jsx           /login
 │       ├── Registrar.jsx       /registrar
-│       ├── MinhaArea.jsx       /minha-area          cadastro, triagem, meus pedidos e adoções
-│       ├── AbrigoAnimais.jsx   /abrigo/animais      lista e formulário de chegada
-│       ├── AbrigoAnimal.jsx    /abrigo/animais/:id  ficha: status, entradas, desfecho, procedimentos
-│       ├── AbrigoPedidos.jsx   /abrigo/pedidos      triagem, aprovar, recusar (motivo opcional)
-│       ├── AbrigoAdotantes.jsx /abrigo/adotantes    triagem dos adotantes, adoções, devolução
+│       ├── MinhaArea.jsx       /minha-area          pedidos e adoções numa lista só; cadastro e triagem
+│       ├── AbrigoAnimais.jsx   /abrigo/animais      lista com filtro e busca; novo animal
+│       ├── AbrigoAnimal.jsx    /abrigo/animais/:id  ficha: editar, status, passagens, saída, procedimentos
+│       ├── AbrigoPedidos.jsx   /abrigo/pedidos      triagem, aprovar, recusar, adoções e devoluções
+│       ├── AbrigoAdotantes.jsx /abrigo/adotantes    triagem dos adotantes
 │       └── Admin.jsx           /admin               indicadores e novo funcionário
 └── cypress/
-    ├── e2e/                    os três cenários
+    ├── e2e/                    os quatro cenários
     └── support/e2e.js          entrar, sair, tokenDe, apiCom, unico, gerarCPF
 db/seed.sql                     dados de demonstração (D35)
 docs/padroes.md                 os padrões: problema, solução, código, consequências
@@ -1710,9 +1751,8 @@ Navegador (Catalogo.jsx)        nginx (web)            API (Go)                 
    │                               │   = IP real          │── INSERT pedido ───────▶│
    │                               │                      │   (o animal não muda)   │
    │◀──────────── 201 {pedido} ────│◀─────────────────────│                         │
-   │ fecha o painel; mensagem      │                      │                         │
-   │ "Pedido enviado!"             │                      │                         │
-   │ recarregar() → GET /api/animais?status=disponivel   │                         │
+   │ fecha o painel; aviso         │                      │                         │
+   │ "Pedido enviado"              │                      │                         │
    │ o card continua: o animal segue disponível (D42)     │                         │
 ```
 
@@ -1803,7 +1843,7 @@ Testes ponta a ponta (com o sistema de pé):
 
 ```powershell
 docker pull cypress/included:16.4.0           # só na primeira vez; a imagem é grande (E15)
-docker compose --profile e2e run --rm e2e     # roda os 3 cenários; vídeos em web/cypress/videos
+docker compose --profile e2e run --rm e2e     # roda os 4 cenários; vídeos em web/cypress/videos
 ```
 
 Os E2E criam animais e contas novas a cada execução. Para voltar aos dados de demonstração antes de apresentar: `docker compose down -v` e `docker compose up -d`.
@@ -1859,11 +1899,11 @@ Antes: `docker compose down -v` e `docker compose up -d` para começar limpo. Ab
 | 3 | Novo adotante | "Criar conta", preencher o cadastro | Triagem "Pendente"; o cadastro não se autoaprova |
 | 4 | Novo adotante | Clicar num animal do catálogo; no painel lateral, "Quero adotar" | Os detalhes sem sair da página; mensagem "Pedido enviado"; o card continua no catálogo |
 | 5 | Novo adotante | Abrir `/admin` na barra de endereço | "Você não tem acesso a essa página." |
-| 6 | Funcionário | Animais → Novo animal, salvar sem condição de saúde | A API recusa (RN01) e a tela mostra o motivo |
-| 7 | Funcionário | Pedidos (abre em "Todos") → "Ver triagem" no pedido do João (Simba) | Os motivos da recusa, entre eles a triagem pendente; o aviso de que há outro pedido para o Simba |
-| 7b | Funcionário | Aprovar o pedido da Maria para o Simba | "Adoção aprovada"; o pedido do João vira Recusado com o motivo "o animal foi adotado por outra pessoa" |
+| 6 | Funcionário | Animais → Novo animal, salvar sem condição de saúde | A API recusa (RN01) e o motivo aparece no próprio formulário |
+| 7 | Funcionário | Pedidos (abre em "Todos"), no pedido do João para o Simba | A triagem já aparece, com o motivo (cadastro pendente), o botão "Aprovar" desligado e o aviso de que há outro pedido para o Simba |
+| 7b | Funcionário | Aprovar o pedido da Maria para o Simba e confirmar | "Adoção aprovada"; o pedido do João vira Recusado com o motivo "o animal foi adotado por outra pessoa" |
 | 8 | Funcionário | Adotantes → aprovar a triagem do novo adotante; Pedidos → aprovar o pedido dele | "Adoção aprovada"; o animal aparece como Adotado |
-| 9 | Funcionário | Adotantes → numa adoção, "Registrar devolução" com motivo | O animal volta a Disponível; a ficha mostra a nova entrada "Devolução de adoção" |
+| 9 | Funcionário | Pedidos → num pedido "Adotado", "Registrar devolução" com motivo | O animal volta a Disponível; a ficha mostra a nova entrada "Devolução de adoção" |
 | 10 | Admin | Painel | Indicadores mudaram com a adoção e a devolução de agora |
 | 11 | Terminal | `curl -i http://localhost:3000/api/adotantes` | 401 sem token; a API protege mesmo sem a tela |
 | 12 | GitHub | Último pipeline, vídeo do Cypress, relatório de cobertura | CI e testes |
@@ -2013,6 +2053,14 @@ Registro cronológico do que foi feito. Use para entender a evolução do sistem
 - Slide 15: a tabela de perfis saiu (o conteúdo fica só no slide 3). O slide ficou com um texto breve sobre a demonstração (o gestor cadastra um animal, o adotante pede a adoção e o gestor aprova) e o link do vídeo. O roteiro de fala segue o mesmo fluxo.
 - Revisão da apresentação: a lista de códigos de erro do slide 8 ganhou o `422`, que a API usa para regra de negócio violada; as linhas de teste foram recontadas (2,6 mil, sem linhas vazias, o mesmo critério das 3,6 mil da aplicação); o roteiro do slide 15 passou a falar do vídeo e da tabela de perfis.
 - Slide 15: a tabela com e-mails e senhas das contas de demonstração saiu (elas continuam no README). No lugar, uma tabela simples com os três perfis (administrador, funcionário e adotante) e o que cada um pode fazer.
+
+### 03/12/2026: Revisão de usabilidade e visual novo
+
+- O portal foi usado com cada perfil, e cada problema achado foi corrigido (decisões D44 e D45, erros E19 a E22).
+- Avisos: ficam fixos no rodapé da janela e aparecem mesmo para quem rolou a página. Toda lista trata "carregando", "vazio" e falha com "Tentar de novo".
+- Visitante que escolhe um animal e cria a conta volta para o mesmo animal depois de preencher o cadastro.
+- API: uma mensagem nova, "escolha o motivo da devolução", no lugar da lista de códigos.
+- Testes: cenário novo [sessao.cy.js](web/cypress/e2e/sessao.cy.js) (senha errada, sair, sessão vencida, criar conta a partir de um animal); os de adoção e devolução seguem o fluxo novo.
 
 **Próximo passo:** ensaiar a apresentação junto com a demonstração (seção 9.7). Antes, `docker compose down -v` e `docker compose up -d` para voltar aos dados do seed.
 

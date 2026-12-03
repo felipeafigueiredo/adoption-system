@@ -87,7 +87,7 @@ Com o sistema de pé (`docker compose up -d`), o Cypress roda em um contêiner p
 docker compose --profile e2e run --rm e2e
 ```
 
-São 3 cenários: o fluxo de adoção inteiro pela tela, a devolução e a autorização (tela e API). Os vídeos ficam em `web/cypress/videos/`.
+São 4 cenários: o fluxo de adoção inteiro pela tela, a devolução, a autorização (tela e API) e a sessão (entrar, sair e expirar). Os vídeos ficam em `web/cypress/videos/`.
 
 ### Front-end em modo de desenvolvimento (opcional)
 

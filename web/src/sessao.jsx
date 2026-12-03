@@ -1,28 +1,40 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { api, armazenamento } from './api.js'
+import { useAvisar } from './componentes/Aviso.jsx'
 
 // Contexto da sessão: quem está logado e quais recursos opcionais a API ligou.
 const SessaoContexto = createContext(null)
 
 export function SessaoProvider({ children }) {
+  const avisar = useAvisar()
   const [sessao, setSessao] = useState(() => armazenamento.ler())
-  const [recursos, setRecursos] = useState({ indicadores: false })
+  const [recursos, setRecursos] = useState({}) // vazio até o /health responder
 
   // O /health diz se a feature flag dos indicadores está ligada.
   useEffect(() => {
     api('/health')
-      .then((r) => setRecursos(r.recursos || {}))
+      .then((r) => setRecursos({ indicadores: false, ...r.recursos }))
       .catch(() => {})
   }, [])
 
+  // Token vencido: encerra a sessão sem recarregar a página. A rota protegida manda
+  // para o login guardando o caminho, e depois de entrar a pessoa volta para onde estava.
+  useEffect(() => {
+    function expirou() {
+      sair()
+      avisar('Sua sessão expirou. Entre de novo para continuar.', 'erro')
+    }
+    window.addEventListener('sessao-expirada', expirou)
+    return () => window.removeEventListener('sessao-expirada', expirou)
+  }, [avisar])
+
+  // Só grava a sessão quando já sabe quem é a pessoa: nunca fica pela metade.
   async function entrar(email, senha) {
-    const { token } = await api('/auth/login', { metodo: 'POST', corpo: { email, senha } })
-    armazenamento.gravar({ token })
-    const usuario = await api('/auth/eu')
+    const { token } = await api('/auth/login', { metodo: 'POST', corpo: { email, senha }, token: null })
+    const usuario = await api('/auth/eu', { token })
     const nova = { token, usuario }
     armazenamento.gravar(nova)
     setSessao(nova)
-    return usuario
   }
 
   function sair() {
@@ -65,7 +77,7 @@ export function destinoAposLogin(papel, voltarPara) {
 // Para onde cada papel vai depois do login.
 export function paginaInicial(papel) {
   if (papel === 'admin') return '/admin'
-  if (papel === 'funcionario') return '/abrigo/animais'
+  if (papel === 'funcionario') return '/abrigo/pedidos'
   if (papel === 'adotante') return '/minha-area'
   return '/'
 }

@@ -1,10 +1,11 @@
+import { Cabecalho } from '../componentes/Comuns.jsx'
+
 // Dados de contato FICTÍCIOS, só para a demonstração do trabalho.
 export default function Contato() {
   return (
-    <section className="texto-institucional" data-cy="pagina-contato">
-      <h1>Contato</h1>
-      <p>Tem dúvidas sobre adoção, quer ser voluntário ou fazer uma doação? Fale com a gente.</p>
-      <dl className="detalhes caixa">
+    <section className="leitura" data-cy="pagina-contato">
+      <Cabecalho titulo="Contato" texto="Tem dúvidas sobre adoção, quer ser voluntário ou fazer uma doação? Fale com a gente." />
+      <dl className="detalhes">
         <dt>Telefone</dt>
         <dd><a href="tel:+558432000000">(84) 3200-0000</a></dd>
         <dt>WhatsApp</dt>

@@ -180,6 +180,8 @@ func (s *AdocaoService) Devolver(ctx context.Context, adocaoID int64, dados Dado
 	)
 	dados.Detalhe = strings.TrimSpace(dados.Detalhe)
 	switch {
+	case dados.Motivo == "":
+		return d, e, domain.ErrValidacao{Mensagem: "escolha o motivo da devolução"}
 	case !dados.Motivo.Valido():
 		return d, e, domain.ErrValidacao{Mensagem: "motivo inválido: use comportamento, saude, incompatibilidade, mudanca ou outro"}
 	case dados.Motivo == domain.MotivoOutro && dados.Detalhe == "":

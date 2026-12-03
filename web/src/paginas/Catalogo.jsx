@@ -1,89 +1,82 @@
-import { useCallback, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api } from '../api.js'
 import { useSessao } from '../sessao.jsx'
-import { FotoAnimal, Mensagem, nomeAnimal, useCarregar } from '../componentes/Comuns.jsx'
+import { useAvisar } from '../componentes/Aviso.jsx'
+import { Cabecalho, Carregado, Filtro, FotoAnimal, nomeAnimal, useCarregar } from '../componentes/Comuns.jsx'
 import PainelAnimal from '../componentes/PainelAnimal.jsx'
-import { ESPECIES, SEXOS, idade } from '../rotulos.jsx'
+import { SEXOS, idade } from '../rotulos.jsx'
 
 export default function Catalogo() {
   const { papel } = useSessao()
-  const local = useLocation()
+  const avisar = useAvisar()
   const [especie, setEspecie] = useState('')
-  const [msg, setMsg] = useState(local.state?.aviso ? { tipo: 'erro', texto: local.state.aviso } : null)
-  const [aberto, setAberto] = useState(null) // animal mostrado no painel lateral
   const [enviando, setEnviando] = useState(false)
-  const [erroPainel, setErroPainel] = useState(null)
+  const [erro, setErro] = useState(null)
+
+  // O animal aberto fica no endereço (/?animal=3): dá para compartilhar o link,
+  // e o "voltar" do navegador fecha o painel.
+  const [params, setParams] = useSearchParams()
 
   // status=disponivel: mesmo a equipe logada vê aqui só o catálogo público.
-  const { dados: animais, erro, carregando, recarregar } = useCarregar(
-    () => api(`/animais?status=disponivel${especie ? `&especie=${especie}` : ''}`),
-    [especie],
-  )
+  const animais = useCarregar(() => api('/animais?status=disponivel'), [papel])
 
-  const fechar = useCallback(() => setAberto(null), [])
-  function abrir(animal) {
-    setErroPainel(null)
-    setAberto(animal)
+  // Do adotante, interessa saber se já tem cadastro e o que já pediu.
+  const meu = useCarregar(async () => {
+    if (papel !== 'adotante') return { pedidos: [] }
+    const [pedidos, semCadastro] = await Promise.all([
+      api('/pedidos?status=em_analise'),
+      api('/adotantes/eu').then(() => false).catch((e) => e.status === 404),
+    ])
+    return { pedidos, semCadastro }
+  }, [papel])
+  const pedidoDe = (a) => meu.dados?.pedidos.find((p) => p.animal_id === a.id)
+
+  const aberto = animais.dados?.find((a) => String(a.id) === params.get('animal'))
+  function fechar() {
+    setErro(null)
+    setParams({}, { replace: true, preventScrollReset: true })
   }
 
   async function querAdotar(animal) {
     setEnviando(true)
+    setErro(null)
     try {
       await api('/pedidos', { metodo: 'POST', corpo: { animal_id: animal.id } })
-      setAberto(null)
-      setMsg({ tipo: 'ok', texto: `Pedido enviado para ${nomeAnimal(animal)}! Acompanhe em "Minha área".` })
-      recarregar()
+      fechar()
+      avisar(`Pedido enviado para ${nomeAnimal(animal)}. Acompanhe em "Minha área".`)
+      meu.recarregar()
     } catch (e) {
-      setErroPainel({ tipo: 'erro', texto: e.message }) // o erro aparece dentro do painel
+      setErro(e.message) // o erro aparece dentro do painel
     } finally {
       setEnviando(false)
     }
   }
 
   return (
-    <section>
-      <div className="destaque-topo">
-        <span className="rotulo-topo">Adoção responsável</span>
-        <h1>Encontre um novo melhor amigo</h1>
-        <p>Cães e gatos que já foram cuidados, vacinados e estão prontos para um lar. Clique em um animal para conhecê-lo.</p>
-      </div>
-      <div className="barra">
-        <label>
-          Espécie{' '}
-          <select value={especie} onChange={(e) => setEspecie(e.target.value)} data-cy="filtro-especie">
-            <option value="">Todas</option>
-            <option value="cao">Cães</option>
-            <option value="gato">Gatos</option>
-          </select>
-        </label>
-        {!papel && (
-          <span className="dica">
-            Quer adotar? <Link to="/registrar">Crie sua conta</Link> ou <Link to="/login">entre</Link>.
-          </span>
+    <section className="catalogo">
+      <Cabecalho titulo="Encontre um novo melhor amigo" texto="Cães e gatos cuidados pelo abrigo e prontos para um lar." />
+      <Carregado de={animais} vazio="Nenhum animal disponível no momento. Volte em alguns dias.">
+        {(lista) => (
+          <>
+            <Filtro rotulo="Filtrar por espécie" opcoes={{ cao: 'Cães', gato: 'Gatos' }} itens={lista} campo="especie" valor={especie} aoMudar={setEspecie} />
+            <div className="grade">
+              {lista.filter((a) => !especie || a.especie === especie).map((a) => (
+                // O cartão inteiro é um botão: funciona com mouse e com teclado (Tab + Enter).
+                <button key={a.id} className="cartao-animal" onClick={() => setParams({ animal: a.id })} data-cy="card-animal">
+                  <FotoAnimal animal={a} />
+                  <strong>{nomeAnimal(a)}</strong>
+                  <span>{SEXOS[a.sexo]} · {idade(a)}</span>
+                  {pedidoDe(a) && <span className="etiqueta">Pedido enviado</span>}
+                </button>
+              ))}
+            </div>
+          </>
         )}
-      </div>
-      <Mensagem msg={msg} />
-      {erro && <Mensagem msg={{ tipo: 'erro', texto: erro.message }} />}
-      {carregando && !animais && <p>Carregando…</p>}
-      {animais && animais.length === 0 && <p data-cy="catalogo-vazio">Nenhum animal disponível no momento.</p>}
-      <div className="grade">
-        {animais?.map((a) => (
-          <article key={a.id} className="cartao clicavel" data-cy="card-animal">
-            {/* O cartão inteiro é um botão: funciona com mouse e com teclado (Tab + Enter). */}
-            <button className="cartao-botao" onClick={() => abrir(a)}>
-              <FotoAnimal animal={a} />
-              <h3>{nomeAnimal(a)}</h3>
-              <p>
-                {ESPECIES[a.especie]} · {SEXOS[a.sexo]} · {idade(a)}
-              </p>
-              <span className="ver-mais">Ver detalhes →</span>
-            </button>
-          </article>
-        ))}
-      </div>
+      </Carregado>
       {aberto && (
-        <PainelAnimal animal={aberto} papel={papel} aoFechar={fechar} aoAdotar={querAdotar} enviando={enviando} erro={erroPainel} />
+        <PainelAnimal animal={aberto} papel={papel} semCadastro={meu.dados?.semCadastro} pedido={pedidoDe(aberto)}
+          aoFechar={fechar} aoAdotar={querAdotar} enviando={enviando} erro={erro} />
       )}
     </section>
   )

@@ -1,95 +1,78 @@
 import { useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { api } from '../api.js'
-import { Mensagem, useCarregar } from '../componentes/Comuns.jsx'
-import { MORADIAS, MOTIVOS_DEVOLUCAO, SAUDE, TRIAGEM, dataBR, opcoes } from '../rotulos.jsx'
+import { useAvisar } from '../componentes/Aviso.jsx'
+import { Busca, Cabecalho, Carregado, Filtro, Selo, contem, useCarregar } from '../componentes/Comuns.jsx'
+import { MORADIAS, TRIAGEM, telefoneBR } from '../rotulos.jsx'
 
 export default function AbrigoAdotantes() {
-  const [msg, setMsg] = useState(null)
+  const { state } = useLocation() // "Ver cadastro de..." na tela de pedidos já chega com a busca
+  const avisar = useAvisar()
+  const [triagem, setTriagem] = useState('')
+  const [busca, setBusca] = useState(state?.busca || '')
+  const [enviando, setEnviando] = useState(null)
   const adotantes = useCarregar(() => api('/adotantes'), [])
-  const adocoes = useCarregar(() => api('/adocoes'), [])
 
-  async function executar(acao, textoOk) {
+  async function triar(a, status) {
+    setEnviando(a.id)
     try {
-      await acao()
-      setMsg({ tipo: 'ok', texto: textoOk })
+      await api(`/adotantes/${a.id}/triagem`, { metodo: 'PATCH', corpo: { status } })
+      avisar(`Cadastro de ${a.nome} ${status}.`)
       adotantes.recarregar()
-      adocoes.recarregar()
     } catch (e) {
-      setMsg({ tipo: 'erro', texto: e.message })
+      avisar(e.message, 'erro')
+    } finally {
+      setEnviando(null)
     }
   }
 
-  const triar = (id, status) =>
-    executar(() => api(`/adotantes/${id}/triagem`, { metodo: 'PATCH', corpo: { status } }), `Triagem marcada como "${TRIAGEM[status]}".`)
-
   return (
     <section>
-      <h1>Adotantes e adoções</h1>
-      <Mensagem msg={msg} />
-      <h2>Adotantes</h2>
-      <table className="tabela">
-        <thead>
-          <tr><th>Nome</th><th>E-mail</th><th>Cidade</th><th>Moradia</th><th>Outros pets</th><th>Triagem</th><th></th></tr>
-        </thead>
-        <tbody>
-          {adotantes.dados?.map((a) => (
-            <tr key={a.id} data-cy="linha-adotante">
-              <td>{a.nome}</td>
-              <td>{a.email}</td>
-              <td>{a.cidade || '-'}</td>
-              <td>{MORADIAS[a.tipo_moradia]}</td>
-              <td>{a.tem_outros_pets ? 'Sim' : 'Não'}</td>
-              <td><span className={`selo triagem-${a.status_triagem}`}>{TRIAGEM[a.status_triagem]}</span></td>
-              <td className="acoes">
-                {a.status_triagem !== 'aprovado' && <button onClick={() => triar(a.id, 'aprovado')} data-cy="btn-aprovar-triagem">Aprovar</button>}
-                {a.status_triagem !== 'reprovado' && <button className="perigo" onClick={() => triar(a.id, 'reprovado')}>Reprovar</button>}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      <h2>Adoções</h2>
-      <ul className="lista">
-        {adocoes.dados?.map((a) => (
-          <li key={a.id} className="caixa" data-cy="adocao">
-            <strong>{a.animal_nome}</strong> adotado por <strong>{a.adotante_nome}</strong> em {dataBR(a.data)}
-            {a.devolucao ? (
-              <div className="dica">
-                Devolvido em {dataBR(a.devolucao.data)}: {MOTIVOS_DEVOLUCAO[a.devolucao.motivo]}
-                {a.devolucao.detalhe && ` (${a.devolucao.detalhe})`}
+      <Cabecalho titulo="Adotantes" />
+      <Carregado de={adotantes} vazio="Nenhum adotante cadastrado.">
+        {(todos) => {
+          const lista = todos.filter((a) => (!triagem || a.status_triagem === triagem) && contem(busca, a.nome, a.email))
+          return (
+            <>
+              <div className="barra">
+                <Filtro rotulo="Filtrar por triagem" opcoes={TRIAGEM} itens={todos} campo="status_triagem" valor={triagem} aoMudar={setTriagem} />
+                <Busca rotulo="Buscar por nome ou e-mail" valor={busca} aoMudar={setBusca} />
               </div>
-            ) : (
-              <FormDevolucao aoEnviar={(corpo) => executar(() => api(`/adocoes/${a.id}/devolucao`, { metodo: 'POST', corpo }), 'Devolução registrada. O animal voltou ao abrigo.')} />
-            )}
-          </li>
-        ))}
-      </ul>
+              {lista.length === 0 && <div className="vazio"><p>Nenhum adotante encontrado com esse filtro.</p></div>}
+              {lista.length > 0 && (
+                <table className="tabela">
+                  <thead>
+                    <tr><th>Adotante</th><th>Telefone</th><th>Moradia</th><th>Triagem</th><th><span className="oculto">Ações</span></th></tr>
+                  </thead>
+                  <tbody>
+                    {lista.map((a) => (
+                      <tr key={a.id} data-cy="linha-adotante">
+                        <td><strong>{a.nome}</strong><small>{a.email}</small></td>
+                        <td>{telefoneBR(a.telefone) || 'Não informado'}</td>
+                        <td>
+                          {[MORADIAS[a.tipo_moradia], a.cidade].filter(Boolean).join(' em ')}
+                          <small>{a.tem_outros_pets ? 'Tem outros animais' : 'Sem outros animais'}</small>
+                        </td>
+                        <td><Selo status={a.status_triagem} rotulos={TRIAGEM} /></td>
+                        <td>
+                          <div className="acoes">
+                            {a.status_triagem !== 'reprovado' && (
+                              <button className={a.status_triagem === 'pendente' ? 'secundario' : 'discreto'} disabled={enviando === a.id} onClick={() => triar(a, 'reprovado')}>Reprovar</button>
+                            )}
+                            {a.status_triagem !== 'aprovado' && (
+                              <button disabled={enviando === a.id} onClick={() => triar(a, 'aprovado')} data-cy="btn-aprovar-triagem">Aprovar</button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </>
+          )
+        }}
+      </Carregado>
     </section>
-  )
-}
-
-function FormDevolucao({ aoEnviar }) {
-  const [aberto, setAberto] = useState(false)
-  const [d, setD] = useState({ motivo: '', detalhe: '', condicao_saude: 'saudavel' })
-  if (!aberto) {
-    return <button className="secundario" onClick={() => setAberto(true)} data-cy="btn-devolucao">Registrar devolução</button>
-  }
-  return (
-    <form className="formulario" onSubmit={(e) => { e.preventDefault(); aoEnviar(d) }} data-cy="form-devolucao">
-      <label>
-        Motivo
-        <select value={d.motivo} onChange={(e) => setD({ ...d, motivo: e.target.value })} data-cy="devolucao-motivo">
-          <option value="">Selecione…</option>
-          {opcoes(MOTIVOS_DEVOLUCAO)}
-        </select>
-      </label>
-      <label>Detalhe<input value={d.detalhe} onChange={(e) => setD({ ...d, detalhe: e.target.value })} data-cy="devolucao-detalhe" /></label>
-      <label>
-        Como o animal voltou
-        <select value={d.condicao_saude} onChange={(e) => setD({ ...d, condicao_saude: e.target.value })}>{opcoes(SAUDE)}</select>
-      </label>
-      <button type="submit" className="perigo" data-cy="devolucao-enviar">Confirmar devolução</button>
-    </form>
   )
 }

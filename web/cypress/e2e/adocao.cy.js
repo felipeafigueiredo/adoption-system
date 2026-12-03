@@ -14,10 +14,10 @@ describe('Fluxo de adoção', () => {
     cy.get('[data-cy=btn-novo-animal]').click()
     cy.get('[data-cy=animal-nome]').type(nomeAnimal)
     cy.get('[data-cy=animal-especie]').select('gato')
-    cy.get('[data-cy=animal-salvar]').click()
+    cy.get('[data-cy=dialogo-confirmar]').click()
     cy.get('[data-cy=form-animal] [data-cy=mensagem]').should('contain', 'condição de saúde')
     cy.get('[data-cy=entrada-saude]').select('saudavel')
-    cy.get('[data-cy=animal-salvar]').click()
+    cy.get('[data-cy=dialogo-confirmar]').click()
     cy.contains('[data-cy=linha-animal]', nomeAnimal).should('contain', 'Disponível')
     cy.sair()
 
@@ -43,18 +43,19 @@ describe('Fluxo de adoção', () => {
     cy.contains('[data-cy=card-animal]', nomeAnimal).should('exist') // o pedido não reserva: segue no catálogo
     cy.sair()
 
-    // 4. A equipe vê que a triagem não aprova, aprova a triagem e depois o pedido
+    // 4. A equipe vê que a triagem não deixa aprovar, aprova o cadastro e depois o pedido
     cy.entrarComoAdmin()
     cy.get('[data-cy=menu-pedidos]').click()
     cy.contains('[data-cy=pedido]', nomeAnimal).within(() => {
-      cy.get('[data-cy=btn-triagem]').click()
       cy.get('[data-cy=resultado-triagem]').should('contain', 'pendente')
+      cy.get('[data-cy=btn-aprovar]').should('be.disabled')
     })
     cy.get('[data-cy=menu-adotantes]').click()
     cy.contains('[data-cy=linha-adotante]', email).find('[data-cy=btn-aprovar-triagem]').click()
     cy.contains('[data-cy=linha-adotante]', email).should('contain', 'Aprovado')
     cy.get('[data-cy=menu-pedidos]').click()
     cy.contains('[data-cy=pedido]', nomeAnimal).find('[data-cy=btn-aprovar]').click()
+    cy.get('[data-cy=dialogo-confirmar]').click()
     cy.get('[data-cy=mensagem]').should('contain', 'Adoção aprovada')
 
     // 5. O animal aparece como adotado na lista do abrigo e sai do catálogo

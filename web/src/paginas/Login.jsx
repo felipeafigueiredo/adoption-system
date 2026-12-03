@@ -1,49 +1,45 @@
 import { useState } from 'react'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import { destinoAposLogin, useSessao } from '../sessao.jsx'
-import { Mensagem } from '../componentes/Comuns.jsx'
+import { Cabecalho, Mensagem } from '../componentes/Comuns.jsx'
+import CampoSenha from '../componentes/CampoSenha.jsx'
 
 export default function Login() {
-  const { entrar } = useSessao()
-  const navegar = useNavigate()
-  const local = useLocation()
-  const [params] = useSearchParams()
+  const { usuario, entrar } = useSessao()
+  const { state } = useLocation()
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
-  const [msg, setMsg] = useState(params.get('expirou') ? { tipo: 'erro', texto: 'Sua sessão expirou. Entre de novo.' } : null)
+  const [erro, setErro] = useState(null)
   const [enviando, setEnviando] = useState(false)
+
+  // Quem já entrou não vê o formulário. É também o que leva à página certa depois do login.
+  if (usuario) return <Navigate to={destinoAposLogin(usuario.papel, state?.voltarPara)} replace />
 
   async function enviar(e) {
     e.preventDefault()
     setEnviando(true)
+    setErro(null)
     try {
-      const usuario = await entrar(email, senha)
-      navegar(destinoAposLogin(usuario.papel, local.state?.voltarPara), { replace: true })
-    } catch (erro) {
-      setMsg({ tipo: 'erro', texto: erro.message })
-    } finally {
+      await entrar(email, senha)
+    } catch (falha) {
+      setErro(falha.status === 401 ? 'E-mail ou senha incorretos.' : falha.message)
       setEnviando(false)
     }
   }
 
   return (
     <section className="estreito">
-      <h1>Entrar</h1>
+      <Cabecalho titulo="Entrar" />
       <form onSubmit={enviar} className="formulario">
         <label>
           E-mail
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" data-cy="login-email" />
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus autoComplete="username" data-cy="login-email" />
         </label>
-        <label>
-          Senha
-          <input type="password" value={senha} onChange={(e) => setSenha(e.target.value)} required autoComplete="current-password" data-cy="login-senha" />
-        </label>
-        <Mensagem msg={msg} />
-        <button type="submit" disabled={enviando} data-cy="login-entrar">Entrar</button>
+        <CampoSenha valor={senha} aoMudar={setSenha} autoComplete="current-password" data-cy="login-senha" />
+        <Mensagem texto={erro} />
+        <button type="submit" disabled={enviando} data-cy="login-entrar">{enviando ? 'Entrando…' : 'Entrar'}</button>
       </form>
-      <p>
-        Ainda não tem conta? <Link to="/registrar">Crie uma</Link>.
-      </p>
+      <p className="dica">Ainda não tem conta? <Link to="/registrar" state={state}>Crie uma</Link>.</p>
     </section>
   )
 }
